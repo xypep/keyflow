@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find 'D:/Dokumente/Obi Vault' -name e3ba722a*)",
+      "Bash(cargo build:*)",
+      "Bash(where cargo:*)",
+      "Bash(where rustc:*)",
+      "Bash(npm install:*)",
+      "Bash(timeout 15 npm run dev)",
+      "Bash(curl -o \"$TEMP/rustup-init.exe\" https://win.rustup.rs/x86_64)",
+      "Bash(npx tsc:*)",
+      "Bash(npx vite:*)",
+      "mcp__obsidian-mcp-tools__search_vault_simple",
+      "mcp__obsidian-mcp-tools__get_vault_file",
+      "Bash(find C:UsersUserPictures.keyflowsrc -path */models/* -name *.ts -o -path */models/* -name *.tsx)",
+      "Bash(xargs grep:*)",
+      "Bash(find C:UsersUser -type d -iname *obsidian*)",
+      "Bash(ls \"C:\\\\Users\\\\User\\\\Pictures\\\\.keyflow\\\\rust-engine\\\\target\\\\release\"\"*.exe 2>/dev/null; ls \"C:UsersUserPictures.keyflowrust-enginetargetx86_64-pc-windows-gnurelease\"\"*.exe)",
+      "Bash(cargo check:*)",
+      "Bash(wc -l /c/Users/User/Pictures/.keyflow/src/**/*.ts* /c/Users/User/Pictures/.keyflow/rust-engine/src/**/*.rs)"
+    ]
+  }
+}

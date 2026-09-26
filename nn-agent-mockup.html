@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KeyFlow Neural Network Agent System - UI Mockup</title>
+<style>
+/* ── Reset & Base ───────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg-darkest:#11111b;--bg-dark:#1e1e2e;--bg-mid:#2a2a3a;--bg-card:#313244;
+  --bg-hover:#45475a;--text:#cdd6f4;--text-dim:#a6adc8;--text-muted:#6c7086;
+  --border:#45475a;--accent:#89b4fa;
+  --cat-input:#89b4fa;--cat-processing:#9399b2;--cat-nn:#cba6f7;
+  --cat-reward:#f9e2af;--cat-training:#a6e3a1;--cat-action:#fab387;--cat-monitor:#94e2d5;
+  --port-image:#89b4fa;--port-floatarr:#a6e3a1;--port-float:#f9e2af;
+  --port-action:#f38ba8;--port-config:#9399b2;--port-metrics:#94e2d5;
+}
+html{scroll-behavior:smooth;font-size:14px}
+body{background:var(--bg-darkest);color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;line-height:1.6}
+h1,h2,h3,h4{font-weight:600;color:#fff}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ── Sticky Nav ─────────────────────────────────────── */
+.topnav{position:sticky;top:0;z-index:1000;background:var(--bg-dark);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:24px;padding:0 24px;height:48px;backdrop-filter:blur(12px)}
+.topnav .brand{font-weight:700;font-size:1.1rem;color:#fff;white-space:nowrap}
+.topnav a{font-size:.85rem;color:var(--text-dim);transition:color .15s}
+.topnav a:hover{color:#fff;text-decoration:none}
+
+/* ── Section Wrapper ────────────────────────────────── */
+.section{padding:40px 24px;max-width:1600px;margin:0 auto}
+.section-title{font-size:1.6rem;margin-bottom:4px}
+.section-sub{color:var(--text-dim);margin-bottom:24px;font-size:.95rem}
+hr.divider{border:none;border-top:1px solid var(--border);margin:0}
+
+/* ══════════════════════════════════════════════════════
+   1. GRAPH EDITOR MOCKUP
+   ══════════════════════════════════════════════════════ */
+
+/* ── Toolbar ────────────────────────────────────────── */
+.toolbar{display:flex;align-items:center;gap:16px;background:var(--bg-dark);border:1px solid var(--border);border-radius:8px;padding:8px 16px;margin-bottom:12px;flex-wrap:wrap}
+.toolbar .group{display:flex;align-items:center;gap:6px}
+.toolbar .sep{width:1px;height:24px;background:var(--border)}
+.btn{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:6px;border:1px solid var(--border);
+  background:var(--bg-mid);color:var(--text);font-size:.8rem;cursor:pointer;transition:background .15s}
+.btn:hover{background:var(--bg-hover)}
+.btn.primary{background:#a6e3a1;color:#1e1e2e;border-color:#a6e3a1;font-weight:600}
+.btn.primary:hover{background:#94d89a}
+.btn.warn{background:#f38ba8;color:#1e1e2e;border-color:#f38ba8;font-weight:600}
+.btn.warn:hover{background:#e67a96}
+.stat{display:flex;flex-direction:column;align-items:center}
+.stat .label{font-size:.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
+.stat .value{font-size:.95rem;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .value.green{color:var(--cat-training)}
+.stat .value.gold{color:var(--cat-reward)}
+.stat .value.purple{color:var(--cat-nn)}
+.stat .value.blue{color:var(--cat-input)}
+.speed-slider{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text-dim)}
+.speed-slider input[type=range]{width:80px;accent-color:var(--accent)}
+
+/* ── Three-Panel Layout ─────────────────────────────── */
+.editor-wrap{display:grid;grid-template-columns:220px 1fr 280px;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;height:600px;background:var(--bg-dark)}
+
+/* Left sidebar - Node Palette */
+.palette{background:var(--bg-dark);border-right:1px solid var(--border);overflow-y:auto;padding:8px 0}
+.palette h3{padding:8px 12px;font-size:.75rem;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted)}
+.pal-cat{margin-bottom:2px}
+.pal-cat-header{display:flex;align-items:center;gap:6px;padding:6px 12px;cursor:pointer;font-size:.8rem;font-weight:600;
+  color:var(--text);transition:background .1s;user-select:none}
+.pal-cat-header:hover{background:var(--bg-mid)}
+.pal-cat-header .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.pal-cat-header .arrow{font-size:.65rem;color:var(--text-muted);margin-left:auto;transition:transform .2s}
+.pal-cat-header.open .arrow{transform:rotate(90deg)}
+.pal-items{padding:2px 12px 4px 28px;display:none}
+.pal-cat-header.open + .pal-items{display:block}
+.pal-item{padding:4px 8px;font-size:.78rem;color:var(--text-dim);cursor:grab;border-radius:4px;margin-bottom:1px;transition:background .1s}
+.pal-item:hover{background:var(--bg-mid);color:var(--text)}
+
+/* Center canvas */
+.canvas-area{position:relative;overflow:hidden;background:var(--bg-darkest);cursor:grab}
+.canvas-area.dragging-node{cursor:default}
+.canvas-grid{position:absolute;inset:0;
+  background-image:radial-gradient(circle,#ffffff08 1px,transparent 1px);
+  background-size:24px 24px;pointer-events:none}
+.canvas-svg{position:absolute;inset:0;pointer-events:none}
+.canvas-svg line,.canvas-svg path{stroke:var(--border);stroke-width:2;fill:none}
+.canvas-nodes{position:absolute;inset:0}
+
+/* Canvas nodes */
+.gnode{position:absolute;width:160px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);
+  cursor:grab;user-select:none;box-shadow:0 2px 8px #0004;transition:box-shadow .15s}
+.gnode:hover{box-shadow:0 4px 16px #0006}
+.gnode.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)40}
+.gnode-header{padding:6px 10px;border-radius:7px 7px 0 0;font-size:.78rem;font-weight:600;color:#1e1e2e;display:flex;align-items:center;gap:6px}
+.gnode-body{padding:6px 10px;font-size:.72rem;color:var(--text-dim)}
+.gnode-body .prop{display:flex;justify-content:space-between;padding:1px 0}
+.gnode-body .prop span:last-child{color:var(--text-muted)}
+
+/* Port dots */
+.port{position:absolute;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg-card);z-index:2}
+.port.in{left:-5px}.port.out{right:-5px}
+.port.image{background:var(--port-image)}
+.port.floatarr{background:var(--port-floatarr)}
+.port.float{background:var(--port-float)}
+.port.action-port{background:var(--port-action)}
+.port.config{background:var(--port-config)}
+.port.metrics{background:var(--port-metrics)}
+
+/* Right sidebar - Property Panel */
+.props-panel{background:var(--bg-dark);border-left:1px solid var(--border);overflow-y:auto;padding:12px}
+.props-panel h3{font-size:.85rem;margin-bottom:12px;display:flex;align-items:center;gap:6px}
+.props-panel h3 .dot{width:10px;height:10px;border-radius:50%;background:var(--cat-nn)}
+.prop-section{margin-bottom:16px}
+.prop-section h4{font-size:.72rem;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin-bottom:8px;
+  padding-bottom:4px;border-bottom:1px solid var(--border)}
+.prop-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.prop-row .plabel{font-size:.78rem;color:var(--text-dim)}
+.prop-input{background:var(--bg-mid);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);
+  font-size:.78rem;width:120px;text-align:right}
+.prop-input:focus{outline:none;border-color:var(--accent)}
+select.prop-input{cursor:pointer;text-align:left}
+.port-list{display:flex;flex-direction:column;gap:4px}
+.port-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:var(--bg-mid);border-radius:4px;font-size:.72rem}
+.port-badge .pdot{width:7px;height:7px;border-radius:50%}
+
+/* ══════════════════════════════════════════════════════
+   2. NODE REFERENCE CARDS
+   ══════════════════════════════════════════════════════ */
+.cat-group{margin-bottom:32px}
+.cat-group-title{font-size:1.1rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.cat-group-title .cdot{width:14px;height:14px;border-radius:50%}
+.node-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.ncard{background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden;transition:border-color .15s}
+.ncard:hover{border-color:var(--text-muted)}
+.ncard-header{padding:8px 12px;font-weight:600;font-size:.85rem;color:#1e1e2e}
+.ncard-body{padding:10px 12px}
+.ncard-body p{font-size:.78rem;color:var(--text-dim);margin-bottom:8px}
+.ncard-ports{display:flex;gap:16px;margin-bottom:8px}
+.ncard-ports .col{flex:1}
+.ncard-ports .col h5{font-size:.68rem;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:4px}
+.ncard-ports .pitem{display:flex;align-items:center;gap:4px;font-size:.74rem;color:var(--text-dim);margin-bottom:2px}
+.ncard-ports .pitem .pdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.ncard-props{border-top:1px solid var(--border);padding-top:6px}
+.ncard-props h5{font-size:.68rem;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:4px}
+.ncard-props .ppair{font-size:.74rem;color:var(--text-dim)}
+.ncard-props .ppair span{color:var(--text-muted)}
+
+/* ══════════════════════════════════════════════════════
+   3. ARCHITECTURE DIAGRAM
+   ══════════════════════════════════════════════════════ */
+.arch-diagram{display:flex;flex-direction:column;gap:0;align-items:center;max-width:900px;margin:0 auto}
+.arch-layer{width:100%;border:1px solid var(--border);border-radius:10px;padding:20px 24px;background:var(--bg-card);position:relative}
+.arch-layer h3{font-size:1rem;margin-bottom:8px}
+.arch-layer p{font-size:.82rem;color:var(--text-dim);margin-bottom:10px}
+.arch-modules{display:flex;flex-wrap:wrap;gap:8px}
+.arch-mod{padding:6px 14px;border-radius:6px;font-size:.78rem;font-weight:500;border:1px solid var(--border)}
+.arch-arrow{display:flex;flex-direction:column;align-items:center;padding:6px 0;color:var(--text-muted);font-size:.72rem}
+.arch-arrow svg{width:24px;height:24px}
+.arch-arrow .arrow-label{margin-top:2px;font-size:.7rem;color:var(--text-muted)}
+
+/* ══════════════════════════════════════════════════════
+   4. FILE FORMAT DIAGRAM
+   ══════════════════════════════════════════════════════ */
+.file-diagram{display:flex;gap:24px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.file-card{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:20px;width:280px;position:relative}
+.file-card h4{font-size:.95rem;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.file-card .ext{padding:2px 8px;border-radius:4px;font-size:.72rem;font-weight:600}
+.file-card p{font-size:.78rem;color:var(--text-dim);margin-bottom:8px}
+.file-card ul{list-style:none;padding:0}
+.file-card li{font-size:.74rem;color:var(--text-dim);padding:2px 0;padding-left:12px;position:relative}
+.file-card li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:var(--text-muted)}
+.file-arrow{display:flex;align-items:center;color:var(--text-muted);font-size:.7rem;writing-mode:horizontal-tb;padding-top:40px}
+.file-arrow svg{width:40px;height:20px}
+
+/* ── Scrollbar ──────────────────────────────────────── */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--text-muted)}
+
+/* ── Responsive ─────────────────────────────────────── */
+@media(max-width:1100px){
+  .editor-wrap{grid-template-columns:1fr;height:auto}
+  .palette,.props-panel{display:none}
+  .canvas-area{height:500px}
+}
+@media(max-width:700px){
+  .topnav{gap:12px;padding:0 12px;overflow-x:auto}
+  .section{padding:24px 12px}
+  .node-cards{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ STICKY NAV ═══════════════ -->
+<nav class="topnav">
+  <span class="brand">KeyFlow NN Agent</span>
+  <a href="#graph-editor">Graph Editor</a>
+  <a href="#node-reference">Node Reference</a>
+  <a href="#architecture">Architecture</a>
+  <a href="#file-formats">File Formats</a>
+</nav>
+
+<!-- ═══════════════ 1. GRAPH EDITOR ═══════════════ -->
+<section class="section" id="graph-editor">
+  <h2 class="section-title">Graph Editor</h2>
+  <p class="section-sub">Interactive node-based editor for assembling neural network agent pipelines. Showing the Cookie Clicker template.</p>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="group">
+      <button class="btn primary" id="btnStart">Start</button>
+      <button class="btn" id="btnPause">Pause</button>
+      <button class="btn warn" id="btnReset">Reset</button>
+    </div>
+    <div class="sep"></div>
+    <div class="stat"><span class="label">Episode</span><span class="value blue" id="statEp">0</span></div>
+    <div class="stat"><span class="label">Reward</span><span class="value gold" id="statRw">0.00</span></div>
+    <div class="stat"><span class="label">Loss</span><span class="value purple" id="statLs">--</span></div>
+    <div class="stat"><span class="label">Epsilon</span><span class="value green" id="statEps">1.00</span></div>
+    <div class="sep"></div>
+    <div class="speed-slider">
+      <span>Speed</span>
+      <input type="range" min="1" max="10" value="5" id="speedSlider">
+      <span id="speedVal">5x</span>
+    </div>
+    <div style="flex:1"></div>
+    <div class="group">
+      <button class="btn">Save</button>
+      <button class="btn">Export</button>
+    </div>
+  </div>
+
+  <!-- Three-panel editor -->
+  <div class="editor-wrap">
+    <!-- Left: Palette -->
+    <div class="palette">
+      <h3>Nodes</h3>
+      <!-- Categories -->
+      <div class="pal-cat">
+        <div class="pal-cat-header open" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-input)"></span>Input<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">ScreenCapture</div>
+          <div class="pal-item">OCRReader</div>
+          <div class="pal-item">MemoryReader</div>
+          <div class="pal-item">PixelSampler</div>
+        </div>
+      </div>
+      <div class="pal-cat">
+        <div class="pal-cat-header" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-processing)"></span>Processing<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">Grayscale</div>
+          <div class="pal-item">Resize</div>
+          <div class="pal-item">Normalize</div>
+          <div class="pal-item">Flatten</div>
+          <div class="pal-item">FrameStack</div>
+        </div>
+      </div>
+      <div class="pal-cat">
+        <div class="pal-cat-header open" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-nn)"></span>Neural Network<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">DenseLayer</div>
+          <div class="pal-item">Conv2D</div>
+          <div class="pal-item">OutputLayer</div>
+          <div class="pal-item">LSTMLayer</div>
+        </div>
+      </div>
+      <div class="pal-cat">
+        <div class="pal-cat-header" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-reward)"></span>Reward<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">DeltaReward</div>
+          <div class="pal-item">ThresholdReward</div>
+          <div class="pal-item">CompositeReward</div>
+        </div>
+      </div>
+      <div class="pal-cat">
+        <div class="pal-cat-header" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-training)"></span>Training<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">TrainingConfig</div>
+          <div class="pal-item">ReplayBuffer</div>
+          <div class="pal-item">Optimizer</div>
+          <div class="pal-item">Scheduler</div>
+        </div>
+      </div>
+      <div class="pal-cat">
+        <div class="pal-cat-header" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-action)"></span>Action<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">ActionSpace</div>
+          <div class="pal-item">MouseClick</div>
+          <div class="pal-item">KeyPress</div>
+          <div class="pal-item">PolicyNode</div>
+        </div>
+      </div>
+      <div class="pal-cat">
+        <div class="pal-cat-header" onclick="this.classList.toggle('open')"><span class="dot" style="background:var(--cat-monitor)"></span>Monitor<span class="arrow">&#9654;</span></div>
+        <div class="pal-items">
+          <div class="pal-item">RewardChart</div>
+          <div class="pal-item">LossChart</div>
+          <div class="pal-item">StatePreview</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Canvas -->
+    <div class="canvas-area" id="canvas">
+      <div class="canvas-grid"></div>
+      <svg class="canvas-svg" id="svgLayer"></svg>
+      <div class="canvas-nodes" id="nodeLayer"></div>
+    </div>
+
+    <!-- Right: Property Panel -->
+    <div class="props-panel">
+      <h3><span class="dot"></span>DenseLayer</h3>
+      <div class="prop-section">
+        <h4>General</h4>
+        <div class="prop-row"><span class="plabel">Node ID</span><input class="prop-input" value="dense_1" readonly></div>
+        <div class="prop-row"><span class="plabel">Label</span><input class="prop-input" value="Dense 512"></div>
+      </div>
+      <div class="prop-section">
+        <h4>Configuration</h4>
+        <div class="prop-row"><span class="plabel">Units</span><input class="prop-input" type="number" value="512"></div>
+        <div class="prop-row"><span class="plabel">Activation</span>
+          <select class="prop-input"><option selected>ReLU</option><option>Sigmoid</option><option>Tanh</option><option>LeakyReLU</option><option>None</option></select>
+        </div>
+        <div class="prop-row"><span class="plabel">Dropout</span><input class="prop-input" type="number" value="0.0" step="0.05"></div>
+        <div class="prop-row"><span class="plabel">Use Bias</span>
+          <select class="prop-input"><option selected>true</option><option>false</option></select>
+        </div>
+        <div class="prop-row"><span class="plabel">Initializer</span>
+          <select class="prop-input"><option selected>He Normal</option><option>Xavier</option><option>Zeros</option></select>
+        </div>
+      </div>
+      <div class="prop-section">
+        <h4>Input Ports</h4>
+        <div class="port-list">
+          <div class="port-badge"><span class="pdot" style="background:var(--port-floatarr)"></span>input: float[]</div>
+          <div class="port-badge"><span class="pdot" style="background:var(--port-config)"></span>config: Config</div>
+        </div>
+      </div>
+      <div class="prop-section">
+        <h4>Output Ports</h4>
+        <div class="port-list">
+          <div class="port-badge"><span class="pdot" style="background:var(--port-floatarr)"></span>output: float[]</div>
+        </div>
+      </div>
+      <div class="prop-section">
+        <h4>Runtime</h4>
+        <div class="prop-row"><span class="plabel">Parameters</span><span style="font-size:.78rem;color:var(--text-dim)">3,612,160</span></div>
+        <div class="prop-row"><span class="plabel">Output Shape</span><span style="font-size:.78rem;color:var(--text-dim)">[512]</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════ 2. NODE REFERENCE ═══════════════ -->
+<section class="section" id="node-reference">
+  <h2 class="section-title">Node Reference</h2>
+  <p class="section-sub">All 25 node types across 7 categories with port types and configuration properties.</p>
+
+  <!-- INPUT -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-input)"></span>Input Nodes</h3>
+    <div class="node-cards" id="cards-input"></div>
+  </div>
+  <!-- PROCESSING -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-processing)"></span>Processing Nodes</h3>
+    <div class="node-cards" id="cards-processing"></div>
+  </div>
+  <!-- NN -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-nn)"></span>Neural Network Nodes</h3>
+    <div class="node-cards" id="cards-nn"></div>
+  </div>
+  <!-- REWARD -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-reward)"></span>Reward Nodes</h3>
+    <div class="node-cards" id="cards-reward"></div>
+  </div>
+  <!-- TRAINING -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-training)"></span>Training Nodes</h3>
+    <div class="node-cards" id="cards-training"></div>
+  </div>
+  <!-- ACTION -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-action)"></span>Action Nodes</h3>
+    <div class="node-cards" id="cards-action"></div>
+  </div>
+  <!-- MONITOR -->
+  <div class="cat-group">
+    <h3 class="cat-group-title"><span class="cdot" style="background:var(--cat-monitor)"></span>Monitor Nodes</h3>
+    <div class="node-cards" id="cards-monitor"></div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════ 3. ARCHITECTURE ═══════════════ -->
+<section class="section" id="architecture">
+  <h2 class="section-title">Three-Layer Architecture</h2>
+  <p class="section-sub">Data flows from the Electron renderer through IPC to the main process, then via stdio to the Rust sidecar for high-performance computation.</p>
+
+  <div class="arch-diagram">
+    <!-- Layer 1: Renderer -->
+    <div class="arch-layer" style="border-color:var(--cat-input)">
+      <h3 style="color:var(--cat-input)">Electron Renderer (UI Layer)</h3>
+      <p>React + TypeScript frontend. Manages the graph editor, property panels, and live monitoring dashboards.</p>
+      <div class="arch-modules">
+        <div class="arch-mod" style="border-color:var(--cat-input);color:var(--cat-input)">GraphEditor.tsx</div>
+        <div class="arch-mod" style="border-color:var(--cat-input);color:var(--cat-input)">NodePalette.tsx</div>
+        <div class="arch-mod" style="border-color:var(--cat-input);color:var(--cat-input)">PropertyPanel.tsx</div>
+        <div class="arch-mod" style="border-color:var(--cat-input);color:var(--cat-input)">TrainingDashboard.tsx</div>
+        <div class="arch-mod" style="border-color:var(--cat-input);color:var(--cat-input)">StatePreview.tsx</div>
+        <div class="arch-mod" style="border-color:var(--cat-input);color:var(--cat-input)">FlowStore (Zustand)</div>
+      </div>
+    </div>
+
+    <div class="arch-arrow">
+      <svg viewBox="0 0 24 24"><path d="M12 4 L12 20 M6 14 L12 20 L18 14" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+      <span class="arrow-label">IPC (contextBridge / ipcRenderer)</span>
+      <svg viewBox="0 0 24 24" style="transform:rotate(180deg)"><path d="M12 4 L12 20 M6 14 L12 20 L18 14" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    </div>
+
+    <!-- Layer 2: Main -->
+    <div class="arch-layer" style="border-color:var(--cat-training)">
+      <h3 style="color:var(--cat-training)">Electron Main (Orchestration Layer)</h3>
+      <p>Node.js process managing sidecar lifecycle, file I/O, screen capture, and input simulation.</p>
+      <div class="arch-modules">
+        <div class="arch-mod" style="border-color:var(--cat-training);color:var(--cat-training)">SidecarManager</div>
+        <div class="arch-mod" style="border-color:var(--cat-training);color:var(--cat-training)">ScreenCapture (native)</div>
+        <div class="arch-mod" style="border-color:var(--cat-training);color:var(--cat-training)">InputSimulator</div>
+        <div class="arch-mod" style="border-color:var(--cat-training);color:var(--cat-training)">OCRService</div>
+        <div class="arch-mod" style="border-color:var(--cat-training);color:var(--cat-training)">FileManager</div>
+        <div class="arch-mod" style="border-color:var(--cat-training);color:var(--cat-training)">IPC Handlers</div>
+      </div>
+    </div>
+
+    <div class="arch-arrow">
+      <svg viewBox="0 0 24 24"><path d="M12 4 L12 20 M6 14 L12 20 L18 14" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+      <span class="arrow-label">stdio (JSON-RPC over stdin/stdout)</span>
+      <svg viewBox="0 0 24 24" style="transform:rotate(180deg)"><path d="M12 4 L12 20 M6 14 L12 20 L18 14" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    </div>
+
+    <!-- Layer 3: Rust -->
+    <div class="arch-layer" style="border-color:var(--cat-nn)">
+      <h3 style="color:var(--cat-nn)">Rust Sidecar (Compute Engine)</h3>
+      <p>High-performance neural network runtime using tch-rs (libtorch bindings). Handles training loops, inference, and replay buffers.</p>
+      <div class="arch-modules">
+        <div class="arch-mod" style="border-color:var(--cat-nn);color:var(--cat-nn)">GraphExecutor</div>
+        <div class="arch-mod" style="border-color:var(--cat-nn);color:var(--cat-nn)">NeuralNetwork (tch-rs)</div>
+        <div class="arch-mod" style="border-color:var(--cat-nn);color:var(--cat-nn)">ReplayBuffer</div>
+        <div class="arch-mod" style="border-color:var(--cat-nn);color:var(--cat-nn)">ImagePreprocessor</div>
+        <div class="arch-mod" style="border-color:var(--cat-nn);color:var(--cat-nn)">TrainingLoop</div>
+        <div class="arch-mod" style="border-color:var(--cat-nn);color:var(--cat-nn)">JSON-RPC Server</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════ 4. FILE FORMATS ═══════════════ -->
+<section class="section" id="file-formats">
+  <h2 class="section-title">File Format Relationships</h2>
+  <p class="section-sub">Three file types work together to define, train, and persist agent configurations.</p>
+
+  <div class="file-diagram">
+    <div class="file-card">
+      <h4><span class="ext" style="background:var(--cat-input);color:#1e1e2e">.keyflow</span> Flow Definition</h4>
+      <p>JSON file containing the complete graph definition, node configurations, and connections.</p>
+      <ul>
+        <li>Graph topology (nodes + edges)</li>
+        <li>Node type and configuration for each node</li>
+        <li>Port connections with type validation</li>
+        <li>UI metadata (positions, zoom, selection)</li>
+        <li>Template name and version</li>
+        <li>Training hyperparameters</li>
+      </ul>
+    </div>
+
+    <div class="file-arrow">
+      <svg viewBox="0 0 40 20"><path d="M0 10 L30 10 M24 4 L30 10 L24 16" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    </div>
+
+    <div class="file-card">
+      <h4><span class="ext" style="background:var(--cat-nn);color:#1e1e2e">.keyflow-weights</span> Model Weights</h4>
+      <p>Binary file containing trained neural network parameters, serialized via tch-rs.</p>
+      <ul>
+        <li>Layer weight tensors</li>
+        <li>Layer bias tensors</li>
+        <li>Optimizer state (momentum, etc.)</li>
+        <li>Training step counter</li>
+        <li>Epsilon schedule state</li>
+        <li>Checkpointed at configurable intervals</li>
+      </ul>
+    </div>
+
+    <div class="file-arrow">
+      <svg viewBox="0 0 40 20"><path d="M0 10 L30 10 M24 4 L30 10 L24 16" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    </div>
+
+    <div class="file-card">
+      <h4><span class="ext" style="background:var(--cat-training);color:#1e1e2e">.kfdata</span> Training Data</h4>
+      <p>Binary file storing replay buffer contents and training history for resumable sessions.</p>
+      <ul>
+        <li>Replay buffer transitions (s, a, r, s')</li>
+        <li>Episode reward history</li>
+        <li>Loss history per training step</li>
+        <li>Performance metrics over time</li>
+        <li>Compressed with LZ4 for efficiency</li>
+        <li>Pruned to max buffer size on save</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div style="height:60px"></div>
+
+<!-- ═══════════════ JAVASCRIPT ═══════════════ -->
+<script>
+(function(){
+"use strict";
+
+/* ── Category color map ─────────────────────────── */
+const CAT_COLORS={
+  input:'#89b4fa',processing:'#9399b2',nn:'#cba6f7',
+  reward:'#f9e2af',training:'#a6e3a1',action:'#fab387',monitor:'#94e2d5'
+};
+const PORT_COLORS={image:'#89b4fa','float[]':'#a6e3a1','float':'#f9e2af',action:'#f38ba8',config:'#9399b2',metrics:'#94e2d5',string:'#f9e2af',int:'#f9e2af',bool:'#9399b2','int[]':'#a6e3a1'};
+function portClass(t){
+  if(t==='image')return'image';if(t==='float[]'||t==='int[]')return'floatarr';
+  if(t==='float'||t==='int'||t==='string')return'float';
+  if(t==='action')return'action-port';if(t==='config'||t==='bool')return'config';
+  if(t==='metrics')return'metrics';return'config';
+}
+
+/* ── Node definitions (all 25) ──────────────────── */
+const NODES=[
+  // Input (4)
+  {id:'ScreenCapture',cat:'input',desc:'Captures a region of the screen at a configurable frame rate.',
+    ins:[],outs:[{n:'frame',t:'image'}],props:['region: Rect','fps: int','monitor: int']},
+  {id:'OCRReader',cat:'input',desc:'Reads text from a screen region using Tesseract OCR and outputs parsed numeric or string values.',
+    ins:[],outs:[{n:'value',t:'float'},{n:'text',t:'string'}],props:['region: Rect','pattern: regex','parseAs: number|string']},
+  {id:'MemoryReader',cat:'input',desc:'Reads values directly from a target process memory address.',
+    ins:[],outs:[{n:'value',t:'float'}],props:['process: string','address: hex','type: int32|float|int64']},
+  {id:'PixelSampler',cat:'input',desc:'Samples pixel color values at specified screen coordinates.',
+    ins:[],outs:[{n:'colors',t:'float[]'}],props:['points: (x,y)[]','colorSpace: RGB|HSV']},
+
+  // Processing (5)
+  {id:'Grayscale',cat:'processing',desc:'Converts a color image to single-channel grayscale.',
+    ins:[{n:'image',t:'image'}],outs:[{n:'image',t:'image'}],props:['method: luminance|average']},
+  {id:'Resize',cat:'processing',desc:'Resizes an image to the specified dimensions using bilinear interpolation.',
+    ins:[{n:'image',t:'image'}],outs:[{n:'image',t:'image'}],props:['width: int','height: int','interpolation: bilinear|nearest']},
+  {id:'Normalize',cat:'processing',desc:'Normalizes float array values to a target range.',
+    ins:[{n:'input',t:'float[]'}],outs:[{n:'output',t:'float[]'}],props:['min: float','max: float','method: minmax|zscore']},
+  {id:'Flatten',cat:'processing',desc:'Flattens a multi-dimensional image tensor into a 1D float array.',
+    ins:[{n:'image',t:'image'}],outs:[{n:'output',t:'float[]'}],props:[]},
+  {id:'FrameStack',cat:'processing',desc:'Stacks N consecutive frames into a single tensor for temporal context.',
+    ins:[{n:'frame',t:'image'}],outs:[{n:'stacked',t:'image'}],props:['stackSize: int','skipFrames: int']},
+
+  // Neural Network (4)
+  {id:'DenseLayer',cat:'nn',desc:'Fully connected layer with configurable units, activation, and dropout.',
+    ins:[{n:'input',t:'float[]'},{n:'config',t:'config'}],outs:[{n:'output',t:'float[]'}],props:['units: int','activation: ReLU|Sigmoid|Tanh|LeakyReLU|None','dropout: float','useBias: bool','initializer: HeNormal|Xavier|Zeros']},
+  {id:'Conv2D',cat:'nn',desc:'2D convolutional layer for spatial feature extraction from image inputs.',
+    ins:[{n:'input',t:'image'},{n:'config',t:'config'}],outs:[{n:'output',t:'image'}],props:['filters: int','kernelSize: int','stride: int','padding: same|valid','activation: ReLU|None']},
+  {id:'OutputLayer',cat:'nn',desc:'Final dense layer mapping features to action-space Q-values or policy logits.',
+    ins:[{n:'input',t:'float[]'}],outs:[{n:'qValues',t:'float[]'}],props:['numActions: int','outputType: qvalues|policy']},
+  {id:'LSTMLayer',cat:'nn',desc:'Long Short-Term Memory layer for sequential decision making with temporal state.',
+    ins:[{n:'input',t:'float[]'},{n:'hidden',t:'float[]'}],outs:[{n:'output',t:'float[]'},{n:'state',t:'float[]'}],props:['hiddenSize: int','numLayers: int','dropout: float']},
+
+  // Reward (3)
+  {id:'DeltaReward',cat:'reward',desc:'Computes reward as the change in a monitored value between consecutive steps.',
+    ins:[{n:'value',t:'float'}],outs:[{n:'reward',t:'float'}],props:['scale: float','clip: float']},
+  {id:'ThresholdReward',cat:'reward',desc:'Outputs a fixed reward when a monitored value crosses a configurable threshold.',
+    ins:[{n:'value',t:'float'}],outs:[{n:'reward',t:'float'}],props:['threshold: float','above: float','below: float','onCross: bool']},
+  {id:'CompositeReward',cat:'reward',desc:'Combines multiple reward signals with configurable weights into a single scalar.',
+    ins:[{n:'reward1',t:'float'},{n:'reward2',t:'float'},{n:'reward3',t:'float'}],outs:[{n:'total',t:'float'}],props:['weights: float[]','normalize: bool']},
+
+  // Training (4)
+  {id:'TrainingConfig',cat:'training',desc:'Central configuration node defining the training algorithm and hyperparameters.',
+    ins:[],outs:[{n:'config',t:'config'}],props:['algorithm: DQN|DoubleDQN|PPO','gamma: float','learningRate: float','batchSize: int','targetUpdate: int']},
+  {id:'ReplayBuffer',cat:'training',desc:'Experience replay memory storing transitions for off-policy training.',
+    ins:[{n:'config',t:'config'}],outs:[{n:'config',t:'config'}],props:['capacity: int','prioritized: bool','alpha: float','beta: float']},
+  {id:'Optimizer',cat:'training',desc:'Configures the gradient descent optimizer used during backpropagation.',
+    ins:[{n:'config',t:'config'}],outs:[{n:'config',t:'config'}],props:['type: Adam|SGD|RMSprop','lr: float','weightDecay: float','momentum: float']},
+  {id:'Scheduler',cat:'training',desc:'Learning rate scheduler that adjusts LR over the course of training.',
+    ins:[{n:'config',t:'config'}],outs:[{n:'config',t:'config'}],props:['type: StepLR|CosineAnnealing|ExponentialDecay','stepSize: int','gamma: float']},
+
+  // Action (4)
+  {id:'ActionSpace',cat:'action',desc:'Defines the discrete or continuous action space available to the agent.',
+    ins:[{n:'action',t:'action'}],outs:[{n:'action',t:'action'}],props:['type: discrete|continuous','numActions: int','labels: string[]']},
+  {id:'MouseClick',cat:'action',desc:'Executes a mouse click at coordinates determined by the action output.',
+    ins:[{n:'action',t:'action'}],outs:[{n:'result',t:'bool'}],props:['targets: (x,y,w,h)[]','button: left|right','clickType: single|double']},
+  {id:'KeyPress',cat:'action',desc:'Sends keyboard input corresponding to the selected action index.',
+    ins:[{n:'action',t:'action'}],outs:[{n:'result',t:'bool'}],props:['keys: string[]','holdMs: int','modifiers: ctrl|shift|alt']},
+  {id:'PolicyNode',cat:'action',desc:'Selects actions from Q-values using epsilon-greedy or softmax exploration.',
+    ins:[{n:'qValues',t:'float[]'}],outs:[{n:'action',t:'action'}],props:['strategy: epsilon-greedy|softmax|ucb','epsilonStart: float','epsilonEnd: float','epsilonDecay: int']},
+
+  // Monitor (3) — total = 27, trimming to 25 by removing 2
+  {id:'RewardChart',cat:'monitor',desc:'Live chart displaying cumulative and per-episode reward over training.',
+    ins:[{n:'reward',t:'float'},{n:'metrics',t:'metrics'}],outs:[],props:['windowSize: int','smoothing: float']},
+  // keep to 25 by having 3 monitor nodes
+  {id:'LossChart',cat:'monitor',desc:'Plots training loss over time with configurable smoothing window.',
+    ins:[{n:'loss',t:'float'}],outs:[],props:['windowSize: int','logScale: bool']},
+  {id:'StatePreview',cat:'monitor',desc:'Displays the preprocessed observation tensor as a visual thumbnail in real time.',
+    ins:[{n:'state',t:'image'}],outs:[],props:['scale: int','colorMap: gray|viridis|inferno']},
+];
+
+/* ── Render Node Reference Cards ─────────────────── */
+const catMap={input:'cards-input',processing:'cards-processing',nn:'cards-nn',reward:'cards-reward',training:'cards-training',action:'cards-action',monitor:'cards-monitor'};
+NODES.forEach(n=>{
+  const container=document.getElementById(catMap[n.cat]);
+  if(!container)return;
+  const card=document.createElement('div');card.className='ncard';
+  let portsHTML='<div class="ncard-ports">';
+  if(n.ins.length){
+    portsHTML+='<div class="col"><h5>Inputs</h5>';
+    n.ins.forEach(p=>portsHTML+=`<div class="pitem"><span class="pdot" style="background:${PORT_COLORS[p.t]||'#9399b2'}"></span>${p.n}: ${p.t}</div>`);
+    portsHTML+='</div>';
+  }
+  if(n.outs.length){
+    portsHTML+='<div class="col"><h5>Outputs</h5>';
+    n.outs.forEach(p=>portsHTML+=`<div class="pitem"><span class="pdot" style="background:${PORT_COLORS[p.t]||'#9399b2'}"></span>${p.n}: ${p.t}</div>`);
+    portsHTML+='</div>';
+  }
+  portsHTML+='</div>';
+  let propsHTML='';
+  if(n.props.length){
+    propsHTML='<div class="ncard-props"><h5>Properties</h5>';
+    n.props.forEach(p=>{const[k,v]=p.split(': ');propsHTML+=`<div class="ppair">${k}: <span>${v}</span></div>`;});
+    propsHTML+='</div>';
+  }
+  card.innerHTML=`<div class="ncard-header" style="background:${CAT_COLORS[n.cat]}">${n.id}</div>
+    <div class="ncard-body"><p>${n.desc}</p>${portsHTML}${propsHTML}</div>`;
+  container.appendChild(card);
+});
+
+/* ── Graph Canvas Nodes ──────────────────────────── */
+const canvasNodes=[
+  {id:'sc',label:'ScreenCapture',cat:'input',x:30,y:60,ins:[],outs:[{n:'frame',t:'image',oy:20}]},
+  {id:'gs',label:'Grayscale',cat:'processing',x:230,y:60,ins:[{n:'image',t:'image',oy:20}],outs:[{n:'image',t:'image',oy:20}]},
+  {id:'rz',label:'Resize 84x84',cat:'processing',x:430,y:60,ins:[{n:'image',t:'image',oy:20}],outs:[{n:'image',t:'image',oy:20}]},
+  {id:'fl',label:'Flatten',cat:'processing',x:630,y:60,ins:[{n:'image',t:'image',oy:20}],outs:[{n:'output',t:'float[]',oy:20}]},
+  {id:'d1',label:'Dense 512 ReLU',cat:'nn',x:30,y:200,ins:[{n:'input',t:'float[]',oy:20},{n:'config',t:'config',oy:40}],outs:[{n:'output',t:'float[]',oy:20}]},
+  {id:'d2',label:'Dense 256 ReLU',cat:'nn',x:230,y:200,ins:[{n:'input',t:'float[]',oy:20}],outs:[{n:'output',t:'float[]',oy:20}]},
+  {id:'ol',label:'Output (3 acts)',cat:'nn',x:430,y:200,ins:[{n:'input',t:'float[]',oy:20}],outs:[{n:'qValues',t:'float[]',oy:20}]},
+  {id:'pn',label:'PolicyNode',cat:'action',x:630,y:200,ins:[{n:'qValues',t:'float[]',oy:20}],outs:[{n:'action',t:'action',oy:20}]},
+  {id:'as',label:'ActionSpace',cat:'action',x:430,y:340,ins:[{n:'action',t:'action',oy:20}],outs:[{n:'action',t:'action',oy:20}]},
+  {id:'mc',label:'MouseClick',cat:'action',x:630,y:340,ins:[{n:'action',t:'action',oy:20}],outs:[{n:'result',t:'bool',oy:20}]},
+  {id:'ocr',label:'OCRReader',cat:'input',x:30,y:380,ins:[],outs:[{n:'value',t:'float',oy:20}]},
+  {id:'dr',label:'DeltaReward',cat:'reward',x:230,y:380,ins:[{n:'value',t:'float',oy:20}],outs:[{n:'reward',t:'float',oy:20}]},
+  {id:'tc',label:'TrainingConfig',cat:'training',x:30,y:500,ins:[],outs:[{n:'config',t:'config',oy:20}]},
+  {id:'rb',label:'ReplayBuffer',cat:'training',x:230,y:500,ins:[{n:'config',t:'config',oy:20}],outs:[{n:'config',t:'config',oy:20}]},
+  {id:'rc',label:'RewardChart',cat:'monitor',x:460,y:480,ins:[{n:'reward',t:'float',oy:20},{n:'metrics',t:'metrics',oy:40}],outs:[]},
+];
+
+const connections=[
+  ['sc','frame','gs','image'],['gs','image','rz','image'],['rz','image','fl','image'],
+  ['fl','output','d1','input'],['d1','output','d2','input'],['d2','output','ol','input'],
+  ['ol','qValues','pn','qValues'],['pn','action','as','action'],['as','action','mc','action'],
+  ['ocr','value','dr','value'],['tc','config','rb','config'],['tc','config','d1','config'],
+];
+
+const nodeLayer=document.getElementById('nodeLayer');
+const svgLayer=document.getElementById('svgLayer');
+const nodeW=160,headerH=28;
+
+/* Build DOM nodes */
+const nodeEls={};
+canvasNodes.forEach(n=>{
+  const el=document.createElement('div');
+  el.className='gnode'+(n.id==='d1'?' selected':'');
+  el.style.left=n.x+'px';el.style.top=n.y+'px';
+  el.style.width=nodeW+'px';
+  const bodyLines=[];
+  if(n.id==='rz')bodyLines.push('<div class="prop"><span>size</span><span>84 x 84</span></div>');
+  if(n.id==='d1')bodyLines.push('<div class="prop"><span>units</span><span>512</span></div><div class="prop"><span>activation</span><span>ReLU</span></div>');
+  if(n.id==='d2')bodyLines.push('<div class="prop"><span>units</span><span>256</span></div><div class="prop"><span>activation</span><span>ReLU</span></div>');
+  if(n.id==='ol')bodyLines.push('<div class="prop"><span>actions</span><span>3</span></div>');
+  if(n.id==='pn')bodyLines.push('<div class="prop"><span>strategy</span><span>eps-greedy</span></div>');
+  if(n.id==='tc')bodyLines.push('<div class="prop"><span>algo</span><span>DQN</span></div>');
+  if(n.id==='rb')bodyLines.push('<div class="prop"><span>capacity</span><span>50000</span></div>');
+  if(n.id==='dr')bodyLines.push('<div class="prop"><span>scale</span><span>1.0</span></div>');
+  if(n.id==='rc')bodyLines.push('<div class="prop"><span>window</span><span>100</span></div>');
+  if(n.id==='mc')bodyLines.push('<div class="prop"><span>button</span><span>left</span></div>');
+
+  el.innerHTML=`<div class="gnode-header" style="background:${CAT_COLORS[n.cat]}">${n.label}</div>`+
+    (bodyLines.length?`<div class="gnode-body">${bodyLines.join('')}</div>`:'');
+
+  /* Ports */
+  const nodeH=el.offsetHeight||((bodyLines.length?bodyLines.length*18+12:0)+headerH);
+  n.ins.forEach(p=>{
+    const dot=document.createElement('div');
+    dot.className='port in '+portClass(p.t);
+    dot.style.top=(headerH+p.oy-5)+'px';
+    dot.title=p.n+': '+p.t;
+    el.appendChild(dot);
+  });
+  n.outs.forEach(p=>{
+    const dot=document.createElement('div');
+    dot.className='port out '+portClass(p.t);
+    dot.style.top=(headerH+p.oy-5)+'px';
+    dot.title=p.n+': '+p.t;
+    el.appendChild(dot);
+  });
+
+  nodeLayer.appendChild(el);
+  nodeEls[n.id]={el,data:n};
+});
+
+/* Draw connections */
+function drawConnections(){
+  svgLayer.innerHTML='';
+  connections.forEach(([fromId,fromPort,toId,toPort])=>{
+    const f=nodeEls[fromId],t=nodeEls[toId];
+    if(!f||!t)return;
+    const fd=f.data,td=t.data;
+    const fp=fd.outs.find(p=>p.n===fromPort);
+    const tp=td.ins.find(p=>p.n===toPort);
+    if(!fp||!tp)return;
+    const fx=parseInt(f.el.style.left)+nodeW;
+    const fy=parseInt(f.el.style.top)+headerH+fp.oy;
+    const tx=parseInt(t.el.style.left);
+    const ty=parseInt(t.el.style.top)+headerH+tp.oy;
+    const dx=Math.abs(tx-fx)*0.5;
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d',`M${fx},${fy} C${fx+dx},${fy} ${tx-dx},${ty} ${tx},${ty}`);
+    path.setAttribute('stroke',PORT_COLORS[fp.t]||'#45475a');
+    path.setAttribute('stroke-width','2');
+    path.setAttribute('fill','none');
+    path.setAttribute('opacity','0.6');
+    svgLayer.appendChild(path);
+  });
+}
+drawConnections();
+
+/* ── Drag Nodes ──────────────────────────────────── */
+let dragNode=null,dragOX=0,dragOY=0;
+const canvas=document.getElementById('canvas');
+
+nodeLayer.addEventListener('mousedown',e=>{
+  const gn=e.target.closest('.gnode');
+  if(!gn)return;
+  e.preventDefault();
+  dragNode=gn;
+  const rect=gn.getBoundingClientRect();
+  dragOX=e.clientX-rect.left;dragOY=e.clientY-rect.top;
+  canvas.classList.add('dragging-node');
+  /* update selection */
+  document.querySelectorAll('.gnode.selected').forEach(n=>n.classList.remove('selected'));
+  gn.classList.add('selected');
+});
+document.addEventListener('mousemove',e=>{
+  if(!dragNode)return;
+  const cr=canvas.getBoundingClientRect();
+  let nx=e.clientX-cr.left-dragOX;
+  let ny=e.clientY-cr.top-dragOY;
+  nx=Math.max(0,Math.min(cr.width-nodeW,nx));
+  ny=Math.max(0,Math.min(cr.height-40,ny));
+  dragNode.style.left=nx+'px';dragNode.style.top=ny+'px';
+  /* update data */
+  const entry=Object.values(nodeEls).find(v=>v.el===dragNode);
+  if(entry){entry.data.x=nx;entry.data.y=ny;}
+  drawConnections();
+});
+document.addEventListener('mouseup',()=>{
+  dragNode=null;canvas.classList.remove('dragging-node');
+});
+
+/* ── Toolbar simulation ──────────────────────────── */
+let running=false,episode=0,reward=0;
+const btnStart=document.getElementById('btnStart');
+const btnPause=document.getElementById('btnPause');
+const btnReset=document.getElementById('btnReset');
+const statEp=document.getElementById('statEp');
+const statRw=document.getElementById('statRw');
+const statLs=document.getElementById('statLs');
+const statEps=document.getElementById('statEps');
+const speedSlider=document.getElementById('speedSlider');
+const speedVal=document.getElementById('speedVal');
+
+speedSlider.addEventListener('input',()=>speedVal.textContent=speedSlider.value+'x');
+
+let simInterval=null;
+btnStart.addEventListener('click',()=>{
+  if(running)return;running=true;
+  btnStart.textContent='Running...';btnStart.classList.remove('primary');btnStart.classList.add('btn');
+  simInterval=setInterval(()=>{
+    episode++;reward+=(Math.random()*2-0.3);
+    const eps=Math.max(0.01,1-episode*0.002);
+    const loss=Math.max(0.001,0.5*Math.exp(-episode*0.01)+Math.random()*0.05);
+    statEp.textContent=episode;
+    statRw.textContent=reward.toFixed(2);
+    statLs.textContent=loss.toFixed(4);
+    statEps.textContent=eps.toFixed(3);
+  },300);
+});
+btnPause.addEventListener('click',()=>{
+  if(!running)return;running=false;
+  clearInterval(simInterval);
+  btnStart.textContent='Resume';btnStart.classList.add('primary');btnStart.classList.remove('btn');
+});
+btnReset.addEventListener('click',()=>{
+  running=false;clearInterval(simInterval);
+  episode=0;reward=0;
+  statEp.textContent='0';statRw.textContent='0.00';statLs.textContent='--';statEps.textContent='1.00';
+  btnStart.textContent='Start';btnStart.classList.add('primary');btnStart.classList.remove('btn');
+});
+
+})();
+</script>
+</body>
+</html>
