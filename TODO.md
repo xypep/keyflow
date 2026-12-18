@@ -20,6 +20,7 @@
 | 11 | Obsidian-Template mit Tutorial für „alles“ | ❌ | fehlt |
 | 12 | Einfache Approval-Node (Nutzer muss bestätigen) | 🟡 | keine eigene Action; `Alert Dialog` (OK/Cancel) und `Prompt for User Input` kommen nah ran |
 | 13 | **NEU:** Doppelklick auf Export-Datei → KeyFlow öffnet + importiert | ❌ | siehe Abschnitt 3 |
+| 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ❌ | siehe Abschnitt 4 |
 
 ## 2. Geplante Actions (Windows) – was noch fehlt
 
@@ -61,3 +62,26 @@ Zusätzlich Stubs außerhalb des Plans: 13 Browser-Actions (B10), 11 Image-Manip
 - Endung: `.keyflow` beibehalten (eindeutig, schon im Code) oder kürzer? `.kf` ist bereits belegt (Gamebryo-Animationsdateien, z. B. Skyrim/Oblivion-Modding) → Konfliktgefahr
 - Nur in den Papierkorb, wenn die Datei im Downloads-Ordner liegt – oder immer?
 - Voraussetzung: To-Do #6 (`.exe`-Build), da Dateizuordnung erst mit installierter App funktioniert
+
+## 4. Idee: MCP-Server (KeyFlow per KI steuerbar)
+
+**Ziel:** Makros und NN-Graphen nicht nur manuell im Editor bauen, sondern auch per KI (Claude o. ä.) über MCP – beide Wege nutzen dasselbe JSON-Format.
+
+**Entscheidungen (2026-12-18):**
+- ✅ Transport: lokaler HTTP-Server, nur `localhost`
+- ✅ Setting **„Run Macro via MCP“ (an/aus)** – darf von der KI **nicht** geändert werden (nicht als MCP-Tool verfügbar, nur in der GUI umschaltbar)
+
+**Tools (Skizze):**
+- Makros: `list_macros`, `get_macro`, `create_macro`, `update_macro`, `run_macro`, `list_action_types`
+- NN-Agent: `list_node_types`, `create_agent_graph`, `validate_graph`, `start_training`, `pause_training`, `get_metrics`, `save_weights`
+- Allgemein: `list_templates`, `get_run_log`
+
+**Umsetzung:**
+- [ ] Rust-SDK `rmcp` im Tauri-Backend
+- [ ] Auth-Token für den localhost-Port
+- [ ] Setting „Run Macro via MCP“ (Standard: aus)
+- [ ] Schutz gegen Umgehung: Setting-Datei könnte von einer KI mit Datei-/Shell-Zugriff direkt editiert werden → Änderungen außerhalb der GUI erkennen (z. B. Signatur/Prüfsumme) und beim nächsten Start bestätigen lassen
+- [ ] Sperrliste gefährlicher Actions gilt auch für MCP
+- [ ] Optional: Bestätigungs-Dialog pro `run_macro` (verknüpft mit To-Do #12 Approval-Node)
+
+**Zeitpunkt:** nach dem Tauri-Umbau (GOAL.md Etappe 3). Makro-Teil zuerst, NN-Teil mit Track B.
