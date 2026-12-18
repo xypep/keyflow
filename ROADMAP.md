@@ -124,7 +124,7 @@ Code für alle Spec-Phasen ist da, aber nichts ist End-to-End verifiziert.
 
 **Entscheidungspunkt:** Track B ist im Grunde ein eigenes Produkt. Optionen:
 1. Weiterführen als Alleinstellungsmerkmal
-2. Einfrieren (hinter Feature-Flag) bis der Core released ist ← **Empfehlung**
+2. Einfrieren (hinter Feature-Flag) bis der Core released ist ← **✅ entschieden (2026-12-18)**
 3. In eigenes Repo auslagern
 
 ### Phase 7 – Release · **M**
@@ -147,7 +147,7 @@ Code für alle Spec-Phasen ist da, aber nichts ist End-to-End verifiziert.
 
 ## Offene Entscheidungen
 
-- [ ] Fokus: Core-Automation vs. NN-Agent?
+- [x] Fokus: erst Core-Automation, danach NN-Agent
 - [ ] Zielgruppe: nur Eigenbedarf oder öffentliches Release?
 - [ ] Toolchain: `windows-gnu` beibehalten oder auf `msvc` wechseln?
 - [ ] Welche Stub-Actions streichen statt bauen (RTF, Audio-Device)?
