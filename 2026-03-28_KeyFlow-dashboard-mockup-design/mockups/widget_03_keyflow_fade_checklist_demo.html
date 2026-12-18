@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>keyflow_fade_checklist_demo</title></head><body>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+.wrap{background:#fff;padding:32px 28px 28px;font-family:'Geist',system-ui,sans-serif;min-height:160px;display:flex;flex-direction:column;justify-content:flex-end;gap:0;max-width:360px;cursor:pointer;user-select:none;}
+.line{font-size:22px;line-height:1.35;font-weight:700;color:#111;transition:opacity .5s ease, transform .5s ease, font-weight .4s ease, font-size .4s ease;}
+</style>
+<div class="wrap" id="wrap" title="Click to advance"></div>
+<script>
+const steps=["Starting Engine","Checking Stored Macros","Building Overlay","Registering Hotkeys","Launching Dashboard"];
+let current=0;
+const wrap=document.getElementById('wrap');
+
+const opacities=[1,.55,.3,.15,.07];
+const weights=[700,500,400,400,400];
+const sizes=[22,20,18,17,16];
+
+function render(){
+  wrap.innerHTML='';
+  const visible=steps.slice(0,current+1).slice(-5).reverse();
+  visible.forEach((text,i)=>{
+    const div=document.createElement('div');
+    div.className='line';
+    div.textContent=text;
+    div.style.opacity=opacities[i];
+    div.style.fontWeight=weights[i];
+    div.style.fontSize=sizes[i]+'px';
+    div.style.transform=i===0?'translateY(0)':`translateY(0)`;
+    wrap.appendChild(div);
+  });
+  wrap.style.justifyContent='flex-end';
+  const lines=wrap.querySelectorAll('.line');
+  lines.forEach(l=>{l.style.transform='translateY(6px)';l.style.opacity='0';});
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
+      lines.forEach((l,i)=>{
+        l.style.transform='translateY(0)';
+        l.style.opacity=opacities[i];
+      });
+    });
+  });
+}
+
+wrap.addEventListener('click',()=>{
+  if(current<steps.length-1){current++;render();}
+  else{current=0;render();}
+});
+
+render();
+</script>
+
+</body></html>

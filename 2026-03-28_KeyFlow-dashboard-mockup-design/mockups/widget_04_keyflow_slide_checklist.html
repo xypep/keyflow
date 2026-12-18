@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>keyflow_slide_checklist</title></head><body>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+.wrap{background:#fff;padding:32px 28px 28px;font-family:'Geist',system-ui,sans-serif;cursor:pointer;user-select:none;max-width:360px;}
+.stage{position:relative;height:108px;overflow:hidden;}
+.line{position:absolute;left:0;right:0;font-size:22px;line-height:36px;font-weight:700;color:#111;transition:transform .45s cubic-bezier(.4,0,.2,1), opacity .45s ease;}
+.hint{font-size:11px;color:#bbb;margin-top:14px;font-family:monospace;}
+</style>
+<div class="wrap" id="wrap">
+  <div class="stage" id="stage"></div>
+  <div class="hint" id="hint">click to advance</div>
+</div>
+<script>
+const steps=["Starting Engine","Checking Stored Macros","Building Overlay","Registering Hotkeys","Launching Dashboard"];
+const LINE_H=36;
+const MAX=3;
+let current=0;
+
+const stage=document.getElementById('stage');
+const hint=document.getElementById('hint');
+
+const opacities=[1,.45,.15];
+const weights=[700,500,400];
+
+function render(animate){
+  const visible=steps.slice(0,current+1).slice(-MAX);
+  const existing=Array.from(stage.querySelectorAll('.line'));
+
+  if(animate && existing.length>0){
+    existing.forEach(el=>{
+      const cur=parseInt(el.style.transform.replace(/[^-\d]/g,''))||0;
+      el.style.transform=`translateY(${cur-LINE_H}px)`;
+      const newIdx=parseInt(el.dataset.idx)+1;
+      el.style.opacity=newIdx<MAX?opacities[newIdx]:0;
+      el.style.fontWeight=newIdx<MAX?weights[newIdx]:400;
+    });
+    const newEl=document.createElement('div');
+    newEl.className='line';
+    newEl.dataset.idx=0;
+    newEl.textContent=visible[visible.length-1];
+    newEl.style.transform=`translateY(${LINE_H}px)`;
+    newEl.style.opacity=0;
+    newEl.style.fontWeight=weights[0];
+    stage.appendChild(newEl);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      newEl.style.transform=`translateY(${(MAX-1)*LINE_H}px)`;
+      newEl.style.opacity=opacities[0];
+    }));
+    setTimeout(()=>{
+      Array.from(stage.querySelectorAll('.line')).forEach(el=>{
+        if(parseFloat(el.style.opacity)<0.05) el.remove();
+      });
+    },500);
+  } else {
+    stage.innerHTML='';
+    visible.forEach((text,i)=>{
+      const rev=visible.length-1-i;
+      const el=document.createElement('div');
+      el.className='line';
+      el.dataset.idx=rev;
+      el.textContent=text;
+      el.style.transform=`translateY(${(MAX-1-i+(MAX-visible.length))*LINE_H}px)`;
+      el.style.opacity=opacities[rev];
+      el.style.fontWeight=weights[rev];
+      stage.appendChild(el);
+    });
+  }
+
+  if(current===steps.length-1) hint.textContent='click to restart';
+  else hint.textContent=`click to advance  (${current+1}/${steps.length})`;
+}
+
+document.getElementById('wrap').addEventListener('click',()=>{
+  if(current<steps.length-1){current++;render(true);}
+  else{current=0;render(false);}
+});
+
+render(false);
+</script>
+
+</body></html>

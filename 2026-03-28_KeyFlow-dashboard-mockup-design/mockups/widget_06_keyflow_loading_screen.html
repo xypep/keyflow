@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>keyflow_loading_screen</title></head><body>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+.screen{background:#1e1e1e;border-radius:10px;width:100%;max-width:600px;height:420px;margin:1rem auto;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Geist',system-ui,sans-serif;gap:0;overflow:hidden;position:relative;}
+.logo-row{display:flex;align-items:center;gap:12px;margin-bottom:28px;}
+.logo-box{width:36px;height:36px;border-radius:8px;background:#27a7e7;display:flex;align-items:center;justify-content:center;}
+.logo-box svg{width:20px;height:20px;}
+.logo-name{font-size:20px;font-weight:600;color:#e8e8e8;letter-spacing:-0.3px;}
+.spinner{width:40px;height:40px;border:2.5px solid #2e2e2e;border-top-color:#27a7e7;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:28px;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-title{font-size:28px;font-weight:700;color:#e8e8e8;margin-bottom:8px;letter-spacing:-0.5px;}
+.loading-sub{font-size:13px;color:#555;margin-bottom:36px;}
+.checklist{display:flex;flex-direction:column;align-items:center;height:60px;position:relative;overflow:hidden;width:300px;}
+.cl-line{position:absolute;font-size:13px;line-height:20px;height:20px;width:100%;text-align:center;transition:transform .5s cubic-bezier(.4,0,.2,1), opacity .5s ease;}
+.btn-row{margin-top:28px;}
+button{background:transparent;border:1px solid #2e2e2e;border-radius:7px;color:#555;font-family:'Geist',sans-serif;font-size:11px;padding:6px 14px;cursor:pointer;transition:border-color .2s,color .2s;}
+button:hover{border-color:#444;color:#888;}
+</style>
+<div class="screen">
+  <div class="logo-row">
+    <div class="logo-box">
+      <svg viewBox="0 0 20 20" fill="none"><path d="M4 5l6 5-6 5" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 15h4" stroke="white" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </div>
+    <span class="logo-name">Key Flow</span>
+  </div>
+  <div class="spinner"></div>
+  <div class="loading-title">Loading</div>
+  <div class="loading-sub">This won't take long, please wait while it loads...</div>
+  <div class="checklist" id="cl"></div>
+  <div class="btn-row"><button id="btn">simulate next step</button></div>
+</div>
+<script>
+const steps=["Starting Engine","Checking Stored Macros","Building Overlay","Registering Hotkeys","Done"];
+const opacities=[1,.45,.15];
+const weights=[600,400,300];
+const colors=["#c8c8c8","#555","#333"];
+const LINE=20;
+let cur=0;
+
+const cl=document.getElementById('cl');
+const btn=document.getElementById('btn');
+
+function render(animate){
+  if(!animate){ cl.innerHTML=''; }
+  
+  const visible=steps.slice(0,cur+1).slice(-3);
+  
+  if(animate){
+    Array.from(cl.querySelectorAll('.cl-line')).forEach(el=>{
+      const d=parseInt(el.dataset.d)+1;
+      el.dataset.d=d;
+      if(d>=3){el.style.opacity=0;el.style.transform=`translateY(${-LINE*3}px)`;return;}
+      el.style.opacity=opacities[d];
+      el.style.color=colors[d];
+      el.style.fontWeight=weights[d];
+      el.style.transform=`translateY(${(2-d)*LINE}px)`;
+    });
+    const el=document.createElement('div');
+    el.className='cl-line';
+    el.dataset.d=0;
+    el.textContent=steps[cur];
+    el.style.opacity=0;
+    el.style.color=colors[0];
+    el.style.fontWeight=weights[0];
+    el.style.transform=`translateY(${LINE*2+20}px)`;
+    cl.appendChild(el);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      el.style.opacity=opacities[0];
+      el.style.transform=`translateY(${LINE*2}px)`;
+    }));
+    setTimeout(()=>{
+      cl.querySelectorAll('.cl-line').forEach(e=>{if(parseFloat(e.style.opacity)<0.05)e.remove();});
+    },600);
+  } else {
+    cl.innerHTML='';
+    visible.forEach((text,i)=>{
+      const rev=visible.length-1-i;
+      const el=document.createElement('div');
+      el.className='cl-line';
+      el.dataset.d=rev;
+      el.textContent=text;
+      el.style.opacity=opacities[rev];
+      el.style.color=colors[rev];
+      el.style.fontWeight=weights[rev];
+      el.style.transform=`translateY(${(2-rev)*LINE}px)`;
+      cl.appendChild(el);
+    });
+  }
+}
+
+btn.addEventListener('click',()=>{
+  if(cur<steps.length-1){
+    cur++;
+    render(true);
+    if(cur===steps.length-1) btn.textContent='restart';
+  } else {
+    cur=0;
+    render(false);
+    btn.textContent='simulate next step';
+  }
+});
+
+render(false);
+</script>
+
+</body></html>

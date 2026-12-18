@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>keyflow_startup_checklist_demo</title></head><body>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Geist:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+.wrap{background:#1a1a1a;border-radius:12px;padding:24px;font-family:'Geist',system-ui,sans-serif;max-width:420px;margin:1rem auto;}
+.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+.header-title{font-size:12px;font-weight:500;color:#555;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;}
+.progress-text{font-family:'JetBrains Mono',monospace;font-size:11px;color:#444;}
+.track{overflow:hidden;display:flex;flex-direction:column;gap:0;}
+.item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;transition:opacity .5s ease,transform .5s ease,background .3s ease;cursor:default;}
+.item.current{background:#222;border:1px solid #2e2e2e;}
+.item.done{background:transparent;border:1px solid transparent;}
+.item.pending{background:transparent;border:1px solid transparent;}
+.check{width:20px;height:20px;border-radius:50%;border:1.5px solid #333;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .3s,border-color .3s;}
+.check svg{width:10px;height:10px;opacity:0;transition:opacity .3s;}
+.item.done .check{background:#27a7e7;border-color:#27a7e7;}
+.item.done .check svg{opacity:1;}
+.item.current .check{border-color:#27a7e7;}
+.item-label{font-size:13px;font-weight:500;color:#e8e8e8;transition:color .4s;}
+.item.done .item-label{color:#444;}
+.item-sub{font-size:11px;color:#555;font-family:'JetBrains Mono',monospace;margin-top:2px;transition:color .4s;}
+.item.done .item-sub{color:#333;}
+.item.pending .item-label{color:#444;}
+.item.pending .item-sub{color:#333;}
+.bar-wrap{margin-top:18px;height:2px;background:#222;border-radius:2px;overflow:hidden;}
+.bar{height:2px;background:#27a7e7;border-radius:2px;width:0%;transition:width .6s ease;}
+.btn-row{margin-top:18px;display:flex;justify-content:flex-end;}
+button{background:#27a7e7;border:none;border-radius:7px;color:#fff;font-family:'Geist',sans-serif;font-size:12px;font-weight:500;padding:7px 16px;cursor:pointer;transition:opacity .2s;}
+button:hover{opacity:.85;}
+button:disabled{opacity:.3;cursor:default;}
+.done-msg{text-align:center;padding:12px 0 4px;font-size:12px;color:#3dd68c;font-family:'JetBrains Mono',monospace;display:none;}
+</style>
+<div class="wrap">
+  <div class="header">
+    <span class="header-title">// startup check</span>
+    <span class="progress-text" id="prog">0 / 5</span>
+  </div>
+  <div class="track" id="track"></div>
+  <div class="bar-wrap"><div class="bar" id="bar"></div></div>
+  <div class="btn-row"><button id="btn">Next check</button></div>
+  <div class="done-msg" id="donemsg">all systems ready</div>
+</div>
+<script>
+const steps=[
+  {label:"Loading macro engine",sub:"keyflow-engine.exe"},
+  {label:"Registering hotkeys",sub:"8 triggers found"},
+  {label:"Connecting Telegram bot",sub:"@keyflow_bot"},
+  {label:"Scanning macro health",sub:"3 warnings detected"},
+  {label:"Building run history index",sub:"1,204 past runs"},
+];
+let current=0;
+const track=document.getElementById('track');
+const bar=document.getElementById('bar');
+const prog=document.getElementById('prog');
+const btn=document.getElementById('btn');
+const donemsg=document.getElementById('donemsg');
+
+function render(){
+  track.innerHTML='';
+  steps.forEach((s,i)=>{
+    const div=document.createElement('div');
+    let cls='item';
+    if(i<current) cls+=' done';
+    else if(i===current) cls+=' current';
+    else cls+=' pending';
+
+    const opacityStyle=i<current
+      ? `opacity:${Math.max(0.18, 1-(current-i)*0.22)};transform:translateY(${-(current-i)*2}px);`
+      : i===current ? 'opacity:1;transform:translateY(0);' : 'opacity:0.25;transform:translateY(0);';
+
+    div.className=cls;
+    div.style.cssText=opacityStyle;
+    div.innerHTML=`
+      <div class="check">
+        <svg viewBox="0 0 10 10" fill="none"><path d="M1.5 5l2.5 2.5 4.5-4" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <div class="item-label">${s.label}</div>
+        <div class="item-sub">${s.sub}</div>
+      </div>`;
+    track.appendChild(div);
+  });
+  const pct=Math.round((current/steps.length)*100);
+  bar.style.width=pct+'%';
+  prog.textContent=current+' / '+steps.length;
+}
+
+btn.addEventListener('click',()=>{
+  if(current<steps.length){
+    current++;
+    render();
+    if(current===steps.length){
+      btn.disabled=true;
+      donemsg.style.display='block';
+    }
+  }
+});
+
+render();
+</script>
+
+</body></html>

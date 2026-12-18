@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KeyFlow — Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #111; display: flex; align-items: flex-start; justify-content: center; min-height: 100vh; padding: 24px; }
+:root {
+  --bg: #1a1a1a;
+  --card: #222222;
+  --card2: #272727;
+  --border: #2e2e2e;
+  --accent: #27a7e7;
+  --accent-dim: rgba(39,167,231,0.12);
+  --accent-dim2: rgba(39,167,231,0.06);
+  --text-1: #e8e8e8;
+  --text-2: #8a8a8a;
+  --text-3: #555;
+  --green: #3dd68c;
+  --green-dim: rgba(61,214,140,0.12);
+  --red: #f06060;
+  --red-dim: rgba(240,96,96,0.12);
+  --amber: #f5a623;
+  --amber-dim: rgba(245,166,35,0.12);
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Geist', system-ui, sans-serif;
+}
+.kf-shell { display: flex; font-family: var(--sans); background: var(--bg); color: var(--text-1); min-height: 600px; border-radius: 10px; overflow: hidden; font-size: 13px; line-height: 1.5; width: 100%; max-width: 960px; }
+.kf-sidebar { width: 52px; background: #1e1e1e; border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; flex-shrink: 0; }
+.kf-logo { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+.kf-logo svg { width: 16px; height: 16px; }
+.kf-nav-btn { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--text-3); cursor: pointer; transition: background 0.15s; }
+.kf-nav-btn:hover, .kf-nav-btn.active { background: var(--accent-dim); color: var(--accent); }
+.kf-nav-btn svg { width: 16px; height: 16px; }
+.kf-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.kf-header { padding: 14px 20px 10px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.kf-header-left { display: flex; flex-direction: column; gap: 1px; }
+.kf-header-left h1 { font-size: 15px; font-weight: 600; color: var(--text-1); letter-spacing: -0.2px; }
+.kf-header-left span { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.kf-header-right { display: flex; align-items: center; gap: 8px; }
+.kf-badge { display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 500; border: 1px solid; }
+.kf-badge.running { background: var(--green-dim); color: var(--green); border-color: rgba(61,214,140,0.25); }
+.kf-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.kf-content { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.kf-section-label { font-family: var(--mono); font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+.kf-quick-strip { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.kf-macro-card { background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: border-color 0.15s; position: relative; overflow: hidden; }
+.kf-macro-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent); opacity: 0; transition: opacity 0.15s; }
+.kf-macro-card:hover { border-color: rgba(39,167,231,0.4); }
+.kf-macro-card:hover::before { opacity: 1; }
+.kf-card-top { display: flex; align-items: flex-start; justify-content: space-between; }
+.kf-macro-name { font-size: 13px; font-weight: 500; color: var(--text-1); }
+.kf-macro-trigger { display: flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px; color: var(--text-2); margin-top: 2px; }
+.kf-play-btn { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-dim); border: 1px solid rgba(39,167,231,0.3); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.kf-play-btn svg { width: 9px; height: 9px; fill: var(--accent); margin-left: 1px; }
+.kf-card-meta { font-family: var(--mono); font-size: 10px; color: var(--text-3); }
+.kf-stats-bar { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.kf-stat { background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 12px 16px; }
+.kf-stat-label { font-size: 11px; color: var(--text-2); margin-bottom: 5px; }
+.kf-stat-value { font-size: 22px; font-weight: 600; color: var(--text-1); font-family: var(--mono); letter-spacing: -0.5px; }
+.kf-stat-sub { font-size: 10px; color: var(--text-3); margin-top: 3px; font-family: var(--mono); }
+.kf-stat-value .kf-unit { font-size: 13px; color: var(--text-2); font-weight: 400; margin-left: 2px; }
+.kf-stat-delta { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; margin-top: 4px; }
+.kf-stat-delta.up { color: var(--green); }
+.kf-stat-delta.down { color: var(--red); }
+.kf-lower { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kf-panel { background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 14px; }
+.kf-panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.kf-panel-title { font-size: 12px; font-weight: 500; color: var(--text-1); }
+.kf-panel-count { font-family: var(--mono); font-size: 10px; color: var(--text-3); background: #2a2a2a; padding: 2px 7px; border-radius: 4px; }
+.kf-feed-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.kf-feed-item:last-child { border-bottom: none; }
+.kf-feed-icon { width: 24px; height: 24px; border-radius: 5px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.kf-feed-icon.ok { background: var(--green-dim); }
+.kf-feed-icon.err { background: var(--red-dim); }
+.kf-feed-icon svg { width: 12px; height: 12px; }
+.kf-feed-name { flex: 1; font-size: 12px; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kf-feed-time { font-family: var(--mono); font-size: 10px; color: var(--text-3); flex-shrink: 0; }
+.kf-status-grid { display: flex; flex-direction: column; gap: 8px; }
+.kf-status-item { display: flex; align-items: center; gap: 10px; background: #1e1e1e; border: 1px solid var(--border); border-radius: 7px; padding: 9px 12px; }
+.kf-status-icon { width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.kf-status-icon.green { background: var(--green-dim); }
+.kf-status-icon.blue { background: var(--accent-dim); }
+.kf-status-icon.amber { background: var(--amber-dim); }
+.kf-status-icon svg { width: 14px; height: 14px; }
+.kf-status-info { flex: 1; }
+.kf-status-name { font-size: 12px; font-weight: 500; color: var(--text-1); }
+.kf-status-detail { font-family: var(--mono); font-size: 10px; color: var(--text-3); margin-top: 1px; }
+.kf-status-pill { font-family: var(--mono); font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 500; }
+.kf-status-pill.ok { background: var(--green-dim); color: var(--green); }
+.kf-status-pill.warn { background: var(--amber-dim); color: var(--amber); }
+.kf-warn-list { display: flex; flex-direction: column; gap: 6px; }
+.kf-warn-item { display: flex; align-items: center; gap: 10px; background: rgba(245,166,35,0.05); border: 1px solid rgba(245,166,35,0.2); border-radius: 7px; padding: 9px 12px; }
+.kf-warn-item.err { background: var(--red-dim); border-color: rgba(240,96,96,0.2); }
+.kf-warn-icon { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.kf-warn-icon svg { width: 14px; height: 14px; }
+.kf-warn-text { flex: 1; }
+.kf-warn-macro { font-size: 12px; font-weight: 500; color: var(--text-1); }
+.kf-warn-desc { font-family: var(--mono); font-size: 10px; color: var(--text-2); margin-top: 1px; }
+.kf-warn-badge { font-size: 10px; padding: 2px 8px; border-radius: 4px; font-family: var(--mono); white-space: nowrap; }
+.kf-warn-badge.missing { background: var(--red-dim); color: var(--red); }
+.kf-warn-badge.notrigger { background: var(--amber-dim); color: var(--amber); }
+</style>
+</head>
+<body>
+<div class="kf-shell">
+  <aside class="kf-sidebar">
+    <div class="kf-logo">
+      <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 4l5 4-5 4" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M10 12h3" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="kf-nav-btn active" title="Dashboard">
+      <svg viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/></svg>
+    </div>
+    <div class="kf-nav-btn" title="Macros">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <div class="kf-nav-btn" title="Triggers">
+      <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3l2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <div class="kf-nav-btn" title="Variables">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M4 3l3 10M9 3l3 10M3 9h10M3 7h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <div class="kf-nav-btn" title="Telegram">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M14 2L1 7l4.5 1.5M14 2L9 14l-3.5-5.5M14 2L5.5 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div style="flex:1"></div>
+    <div class="kf-nav-btn" title="Settings">
+      <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    </div>
+  </aside>
+  <main class="kf-main">
+    <header class="kf-header">
+      <div class="kf-header-left">
+        <h1>Dashboard</h1>
+        <span>Sat, 28 Mar 2026 — 14:32:07</span>
+      </div>
+      <div class="kf-header-right">
+        <div class="kf-badge running"><span class="dot"></span> Engine running</div>
+      </div>
+    </header>
+    <div class="kf-content">
+      <section>
+        <div class="kf-section-label">// pinned macros</div>
+        <div class="kf-quick-strip">
+          <div class="kf-macro-card">
+            <div class="kf-card-top">
+              <div>
+                <div class="kf-macro-name">Morning Standup</div>
+                <div class="kf-macro-trigger">
+                  <svg viewBox="0 0 12 12" fill="none" width="10" height="10"><path d="M6 1v5l3 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2"/></svg>
+                  08:45 daily
+                </div>
+              </div>
+              <div class="kf-play-btn"><svg viewBox="0 0 10 10"><polygon points="2,1 9,5 2,9"/></svg></div>
+            </div>
+            <div class="kf-card-meta">Last run 08:45 · 2.1s</div>
+          </div>
+          <div class="kf-macro-card">
+            <div class="kf-card-top">
+              <div>
+                <div class="kf-macro-name">Git Auto-Commit</div>
+                <div class="kf-macro-trigger">
+                  <svg viewBox="0 0 12 12" fill="none" width="10" height="10"><rect x="1.5" y="3" width="9" height="7" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M4 3V2a2 2 0 014 0v1" stroke="currentColor" stroke-width="1.2"/></svg>
+                  Ctrl+Alt+G
+                </div>
+              </div>
+              <div class="kf-play-btn"><svg viewBox="0 0 10 10"><polygon points="2,1 9,5 2,9"/></svg></div>
+            </div>
+            <div class="kf-card-meta">Last run 13:12 · 0.8s</div>
+          </div>
+          <div class="kf-macro-card">
+            <div class="kf-card-top">
+              <div>
+                <div class="kf-macro-name">Backup Vault</div>
+                <div class="kf-macro-trigger">
+                  <svg viewBox="0 0 12 12" fill="none" width="10" height="10"><path d="M6 1v5l3 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2"/></svg>
+                  Every 6h
+                </div>
+              </div>
+              <div class="kf-play-btn"><svg viewBox="0 0 10 10"><polygon points="2,1 9,5 2,9"/></svg></div>
+            </div>
+            <div class="kf-card-meta">Last run 12:00 · 14.3s</div>
+          </div>
+          <div class="kf-macro-card">
+            <div class="kf-card-top">
+              <div>
+                <div class="kf-macro-name">Send Daily Report</div>
+                <div class="kf-macro-trigger">
+                  <svg viewBox="0 0 12 12" fill="none" width="10" height="10"><path d="M6 1v5l3 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2"/></svg>
+                  18:00 weekdays
+                </div>
+              </div>
+              <div class="kf-play-btn"><svg viewBox="0 0 10 10"><polygon points="2,1 9,5 2,9"/></svg></div>
+            </div>
+            <div class="kf-card-meta">Next run in 3h 28m</div>
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="kf-section-label">// stats — this week</div>
+        <div class="kf-stats-bar">
+          <div class="kf-stat">
+            <div class="kf-stat-label">Runs today</div>
+            <div class="kf-stat-value">47<span class="kf-unit">runs</span></div>
+            <div class="kf-stat-delta up">
+              <svg viewBox="0 0 10 10" width="10" height="10"><path d="M5 1l4 4H1z" fill="currentColor"/></svg>
+              +12 vs yesterday
+            </div>
+          </div>
+          <div class="kf-stat">
+            <div class="kf-stat-label">Success rate</div>
+            <div class="kf-stat-value">96.2<span class="kf-unit">%</span></div>
+            <div class="kf-stat-delta down">
+              <svg viewBox="0 0 10 10" width="10" height="10"><path d="M5 9L1 5h8z" fill="currentColor"/></svg>
+              −1.4% this week
+            </div>
+          </div>
+          <div class="kf-stat">
+            <div class="kf-stat-label">Time saved this week</div>
+            <div class="kf-stat-value">4.7<span class="kf-unit">hrs</span></div>
+            <div class="kf-stat-delta up">
+              <svg viewBox="0 0 10 10" width="10" height="10"><path d="M5 1l4 4H1z" fill="currentColor"/></svg>
+              +0.8h vs last week
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="kf-lower">
+        <section class="kf-panel">
+          <div class="kf-panel-header">
+            <div class="kf-panel-title">Recent Activity</div>
+            <div class="kf-panel-count">last 5</div>
+          </div>
+          <div>
+            <div class="kf-feed-item">
+              <div class="kf-feed-icon ok"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#3dd68c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+              <div class="kf-feed-name">Morning Standup</div>
+              <div class="kf-feed-time">08:45:01</div>
+            </div>
+            <div class="kf-feed-item">
+              <div class="kf-feed-icon ok"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#3dd68c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+              <div class="kf-feed-name">Backup Vault</div>
+              <div class="kf-feed-time">12:00:00</div>
+            </div>
+            <div class="kf-feed-item">
+              <div class="kf-feed-icon err"><svg viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="#f06060" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+              <div class="kf-feed-name">Screenshot Capture</div>
+              <div class="kf-feed-time">12:18:44</div>
+            </div>
+            <div class="kf-feed-item">
+              <div class="kf-feed-icon ok"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#3dd68c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+              <div class="kf-feed-name">Git Auto-Commit</div>
+              <div class="kf-feed-time">13:12:30</div>
+            </div>
+            <div class="kf-feed-item">
+              <div class="kf-feed-icon ok"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#3dd68c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+              <div class="kf-feed-name">Clean Temp Files</div>
+              <div class="kf-feed-time">14:00:03</div>
+            </div>
+          </div>
+        </section>
+        <section class="kf-panel">
+          <div class="kf-panel-header">
+            <div class="kf-panel-title">System Status</div>
+          </div>
+          <div class="kf-status-grid">
+            <div class="kf-status-item">
+              <div class="kf-status-icon green">
+                <svg viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 3" stroke="#3dd68c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="kf-status-info">
+                <div class="kf-status-name">Macro Engine</div>
+                <div class="kf-status-detail">running · uptime 6h 12m</div>
+              </div>
+              <div class="kf-status-pill ok">online</div>
+            </div>
+            <div class="kf-status-item">
+              <div class="kf-status-icon blue">
+                <svg viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="#27a7e7" stroke-width="1.4"/><path d="M7 4.5v3l1.5 1.5" stroke="#27a7e7" stroke-width="1.4" stroke-linecap="round"/></svg>
+              </div>
+              <div class="kf-status-info">
+                <div class="kf-status-name">Active Triggers</div>
+                <div class="kf-status-detail">8 hotkeys · 4 schedules</div>
+              </div>
+              <div class="kf-status-pill ok">12 active</div>
+            </div>
+            <div class="kf-status-item">
+              <div class="kf-status-icon amber">
+                <svg viewBox="0 0 14 14" fill="none"><path d="M11 2L2 11M5 2l7 4-4 1-1 4-2-5" stroke="#f5a623" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="kf-status-info">
+                <div class="kf-status-name">Telegram Bot</div>
+                <div class="kf-status-detail">@keyflow_bot · token set</div>
+              </div>
+              <div class="kf-status-pill warn">no webhook</div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section>
+        <div class="kf-section-label">// macro health warnings</div>
+        <div class="kf-warn-list">
+          <div class="kf-warn-item err">
+            <div class="kf-warn-icon"><svg viewBox="0 0 14 14" fill="none"><path d="M7 1L1 13h12L7 1z" stroke="#f06060" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 5.5v3M7 10.5v.5" stroke="#f06060" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+            <div class="kf-warn-text">
+              <div class="kf-warn-macro">Screenshot Capture</div>
+              <div class="kf-warn-desc">Target path not found: C:\Screenshots\daily\ — directory missing</div>
+            </div>
+            <div class="kf-warn-badge missing">missing path</div>
+          </div>
+          <div class="kf-warn-item">
+            <div class="kf-warn-icon"><svg viewBox="0 0 14 14" fill="none"><path d="M7 1L1 13h12L7 1z" stroke="#f5a623" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 5.5v3M7 10.5v.5" stroke="#f5a623" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+            <div class="kf-warn-text">
+              <div class="kf-warn-macro">Archive Old Projects</div>
+              <div class="kf-warn-desc">No trigger configured — macro will not run automatically</div>
+            </div>
+            <div class="kf-warn-badge notrigger">no trigger</div>
+          </div>
+          <div class="kf-warn-item">
+            <div class="kf-warn-icon"><svg viewBox="0 0 14 14" fill="none"><path d="M7 1L1 13h12L7 1z" stroke="#f5a623" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 5.5v3M7 10.5v.5" stroke="#f5a623" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+            <div class="kf-warn-text">
+              <div class="kf-warn-macro">Send Weekly Summary</div>
+              <div class="kf-warn-desc">No trigger configured — macro will not run automatically</div>
+            </div>
+            <div class="kf-warn-badge notrigger">no trigger</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

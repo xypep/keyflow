@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>keyflow_slide_checklist_v2</title></head><body>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+.wrap{background:#fff;padding:32px 28px 28px;font-family:'Geist',system-ui,sans-serif;cursor:pointer;user-select:none;max-width:360px;}
+.stage{position:relative;height:108px;overflow:hidden;}
+.line{position:absolute;left:0;right:0;height:36px;line-height:36px;font-size:22px;transition:transform .45s cubic-bezier(.4,0,.2,1),opacity .45s ease;}
+.hint{font-size:11px;color:#bbb;margin-top:14px;font-family:monospace;}
+</style>
+<div class="wrap" id="wrap">
+  <div class="stage" id="stage"></div>
+  <div class="hint" id="hint">click to advance</div>
+</div>
+<script>
+const steps=["Starting Engine","Checking Stored Macros","Building Overlay","Registering Hotkeys","Launching Dashboard"];
+const H=36, MAX=3;
+let idx=0;
+
+const stage=document.getElementById('stage');
+const hint=document.getElementById('hint');
+
+// dist=0 → current (bottom), dist=1 → middle, dist=2 → top
+const cfg=[
+  {opacity:1,   weight:700, size:22},
+  {opacity:.45, weight:500, size:20},
+  {opacity:.15, weight:400, size:18},
+];
+
+function yFor(dist){ return (MAX-1-dist)*H; }
+
+function applyStyle(el, dist, animate){
+  if(dist>=MAX){ el.style.opacity=0; el.style.transform=`translateY(${yFor(MAX)}px)`; return; }
+  const c=cfg[dist];
+  el.style.opacity=c.opacity;
+  el.style.fontWeight=c.weight;
+  el.style.fontSize=c.size+'px';
+  el.style.transform=`translateY(${yFor(dist)}px)`;
+}
+
+function render(){
+  // remove old lines
+  Array.from(stage.children).forEach(el=>el.remove());
+
+  // show up to last MAX steps
+  const start=Math.max(0,idx+1-MAX);
+  for(let i=start;i<=idx;i++){
+    const dist=idx-i; // 0=current
+    const el=document.createElement('div');
+    el.className='line';
+    el.textContent=steps[i];
+    applyStyle(el, dist, false);
+    stage.appendChild(el);
+  }
+}
+
+function advance(){
+  // shift all existing lines up one slot
+  Array.from(stage.children).forEach(el=>{
+    const curDist=parseInt(el.dataset.dist);
+    const newDist=curDist+1;
+    el.dataset.dist=newDist;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>applyStyle(el,newDist,true)));
+  });
+
+  // new line enters from below
+  const el=document.createElement('div');
+  el.className='line';
+  el.dataset.dist=0;
+  el.textContent=steps[idx];
+  el.style.opacity=0;
+  el.style.fontSize='22px';
+  el.style.fontWeight=700;
+  el.style.transform=`translateY(${H*MAX}px)`; // starts below
+  stage.appendChild(el);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    el.style.opacity=1;
+    el.style.transform=`translateY(${yFor(0)}px)`;
+  }));
+
+  // clean up lines that slid out
+  setTimeout(()=>{
+    Array.from(stage.children).forEach(el=>{
+      if(parseInt(el.dataset.dist)>=MAX) el.remove();
+    });
+  },500);
+}
+
+document.getElementById('wrap').addEventListener('click',()=>{
+  if(idx<steps.length-1){
+    idx++;
+    advance();
+    hint.textContent=idx===steps.length-1?'click to restart':`click to advance (${idx+1}/${steps.length})`;
+  } else {
+    idx=0;
+    render();
+    hint.textContent='click to advance';
+  }
+});
+
+// init: show first step already visible
+render();
+// pre-assign dist on first render
+Array.from(stage.children).forEach((el,i,arr)=>{el.dataset.dist=arr.length-1-i;});
+</script>
+
+</body></html>
