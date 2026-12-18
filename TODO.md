@@ -49,12 +49,15 @@ Zusätzlich Stubs außerhalb des Plans: 13 Browser-Actions (B10), 11 Image-Manip
 - [ ] Dateiendung in Windows registrieren (`electron-builder` → `fileAssociations`, Icon, Beschreibung)
 - [ ] Electron: Dateipfad aus `process.argv` lesen (Kaltstart)
 - [ ] Electron: `app.requestSingleInstanceLock()` + `second-instance`-Event (KeyFlow läuft schon → bestehendes Fenster nutzt die Datei)
-- [ ] Datei an den Renderer schicken → Import-Vorschau öffnen
+- [ ] Datei an den Renderer schicken → Import-Vorschau öffnen (✅ entschieden: **immer erst Vorschau**, Import nur per Klick auf „Importieren“)
 - [ ] Nach erfolgreichem Import: Datei per `shell.trashItem()` in den Papierkorb (nicht endgültig löschen)
-- [ ] Setting: „Importierte Dateien in den Papierkorb verschieben“ (an/aus)
+- [ ] Setting: „Importierte Dateien in den Papierkorb verschieben“ (✅ entschieden: **abschaltbar**)
+
+**Entscheidungen (2026-12-18):**
+- ✅ Vorschau vor dem Import (Sicherheit: fremde Makros können Shell-Skripte ausführen)
+- ✅ Papierkorb-Verhalten per Setting abschaltbar
 
 **Offene Punkte:**
 - Endung: `.keyflow` beibehalten (eindeutig, schon im Code) oder kürzer? `.kf` ist bereits belegt (Gamebryo-Animationsdateien, z. B. Skyrim/Oblivion-Modding) → Konfliktgefahr
-- Direkt importieren oder erst Vorschau mit „Importieren“-Button? (Sicherheit: fremde Makros können Shell-Skripte ausführen)
 - Nur in den Papierkorb, wenn die Datei im Downloads-Ordner liegt – oder immer?
 - Voraussetzung: To-Do #6 (`.exe`-Build), da Dateizuordnung erst mit installierter App funktioniert
