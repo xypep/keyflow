@@ -84,4 +84,12 @@ Zusätzlich Stubs außerhalb des Plans: 13 Browser-Actions (B10), 11 Image-Manip
 - [ ] Sperrliste gefährlicher Actions gilt auch für MCP
 - [ ] Optional: Bestätigungs-Dialog pro `run_macro` (verknüpft mit To-Do #12 Approval-Node)
 
+**KF 101 – Wissen für die KI mitliefern:**
+- [ ] **Server Instructions** (kurz, 10–20 Zeilen): was KeyFlow ist + Regeln, z. B. „vor dem Bauen `list_action_types` aufrufen“, „erst `validate_graph`, dann `start_training`“
+- [ ] **Resources**: `kf://docs/101` (Grundbegriffe: Makro, Action, Trigger, Variable; NN-Graph-Aufbau; 2–3 komplette Beispiele), Action-Katalog, Graph-Schema
+- [ ] **Tool `get_guide(topic)`**: dieselben Inhalte als Tool – für Clients ohne gute Resource-Unterstützung
+- [ ] **Prompts**: fertige Abläufe, z. B. „Neues Makro bauen“, „NN-Agent aus Template erstellen“
+- [ ] Optional: zusätzlich als **Claude-Code-Plugin** (Skill + MCP-Server gebündelt)
+- Synergie: KF 101 dient auch als Basis für das Obsidian-Tutorial-Template (To-Do #11) – einmal schreiben, zweimal nutzen
+
 **Zeitpunkt:** nach dem Tauri-Umbau (GOAL.md Etappe 3). Makro-Teil zuerst, NN-Teil mit Track B.
