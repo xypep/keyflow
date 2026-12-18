@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 1 | Obsidian-Node + Vault-Ordner in Settings auswählbar | ❌ | „Obsidian“ kommt im Code nicht vor |
 | 2 | Export nach Keyboard Maestro | ✅ | `src/services/kmExportService.ts` |
-| 3 | Starke Start-Animation (befriedigend, bleibt im Kopf) | ❌ | kein Splash/Intro vorhanden |
+| 3 | Starke Start-Animation (befriedigend, bleibt im Kopf) | ❌ | kein Splash/Intro vorhanden. Alte Idee (März 2026): Checkliste der Startschritte schiebt sich nach oben, max. 3 sichtbar – siehe `2026-03-28_KeyFlow-dashboard-mockup-design/mockups/widget_05_*`. Kommt mit dem Redesign |
 | 4 | Telegram funktioniert nicht + bessere Bot-Anleitung | 🟡 | 6 Actions gebaut (PowerShell `Invoke-RestMethod`), Fehlerursache unbekannt – auf Windows testen |
 | 5 | Trigger für Telegram-Bot | 🟡 | UI vorhanden (`TriggerConfig.tsx`), Engine (`triggers/manager.rs`) kennt `telegram_message` nicht → feuert nie |
 | 6 | Start-App als `.exe` (Startmenü/Taskleiste anheftbar) | ❌ | `electron-builder` installiert, aber keine Build-Config; Rust-Engine wird nicht mitgepackt |

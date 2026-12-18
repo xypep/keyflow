@@ -149,6 +149,7 @@ Code für alle Spec-Phasen ist da, aber nichts ist End-to-End verifiziert.
 
 - [x] Fokus: erst Core-Automation, danach NN-Agent
 - [ ] Zielgruppe: nur Eigenbedarf oder öffentliches Release?
-- [ ] App-Design: Es gibt kein Mockup für die Haupt-App (hier ist die Arbeit damals gestoppt). Offen, bis ein Entwurf passt; blockiert Phase 0–2 nicht
+- [x] Technik: **Tauri 2 statt Electron** (Option D) – React-Frontend bleibt, Rust-Engine wird direkt eingebunden (2026-12-18). Ablauf siehe [`GOAL.md`](GOAL.md)
+- [x] App-Design: **Redesign wird Teil des Tauri-Umbaus**. Altes Penpot-Design (März 2026, siehe `2026-03-28_KeyFlow-dashboard-mockup-design/`) ist verworfen; neues Design wird vor dem `/goal`-Lauf geliefert
 - [ ] Toolchain: `windows-gnu` beibehalten oder auf `msvc` wechseln?
 - [ ] Welche Stub-Actions streichen statt bauen (RTF, Audio-Device)?

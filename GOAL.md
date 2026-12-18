@@ -89,8 +89,9 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 - [ ] `js-executor.ts` (Execute JavaScript lief in Node) → Ersatz: `rquickjs` oder `boa` (Entscheidung offen, siehe Abschnitt 5)
 - [ ] Persistenz: `localStorage` → JSON-Dateien in `%APPDATA%\KeyFlow\` (mit `schemaVersion`), Migration bestehender Daten
 - [ ] Electron-Abhängigkeiten aus `package.json` entfernen
+- [ ] **Redesign umsetzen** nach der Design-Vorgabe in `design/` (siehe Abschnitt 5): Theme in `src/styles/theme.ts` ersetzen (aktuell helles macOS-Theme), Komponenten anpassen, Loading Screen mit Start-Animation (To-Do #3)
 
-**Fertig wenn:** Smoke-Test aus Etappe 1 läuft unter Tauri identisch, Ausgabe im Gespräch.
+**Fertig wenn:** Smoke-Test aus Etappe 1 läuft unter Tauri identisch, Screenshots von Loading Screen + Dashboard + Editor im neuen Design erstellt und mit der Vorgabe verglichen, Ausgabe im Gespräch.
 
 ### Etappe 4 – Automatischer Action-Test
 
@@ -119,6 +120,12 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 - Commit-Liste
 
 ## 5. Vor dem Lauf zu entscheiden
+
+- [ ] **Redesign liefern** (Pflicht vor dem Lauf) – in `design/` ablegen:
+  - Farben, Schriften, Abstände, Radien als **exakte Werte** (Design-Tokens), nicht nur als Screenshot
+  - Screens: Loading Screen, Dashboard, Makro-Editor, Settings (mind. diese)
+  - Assets: Logos (hell/dunkel/transparent), Icons, ggf. Lade-Animation
+  - Lehre aus dem alten Versuch (`2026-03-28_KeyFlow-dashboard-mockup-design/`): Nachbau nach Screenshots war ungenau → exakte Werte bzw. Code-Export aus dem Design-Tool mitgeben
 
 - [ ] JS-Engine für `Execute JavaScript`: `rquickjs` (schnell, ES2023) oder `boa` (reines Rust, langsamer)
 - [ ] Papierkorb beim Import: immer oder nur aus dem Downloads-Ordner?
