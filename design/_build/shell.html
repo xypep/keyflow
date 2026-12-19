@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>KeyFlow</title>
+<script>
+  /* Apply the saved theme before first paint (no flash). Same key as KF.theme. */
+  (function () { try { var t = localStorage.getItem("kf-theme") || "system"; var d = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); if (d) document.documentElement.classList.add("dark"); } catch (e) {} })();
+  /* Sidebar state before first paint (same key as KF.sidebar): expanded by default. */
+  (function () { try { document.documentElement.setAttribute("data-sidebar", localStorage.getItem("kf-sidebar") === "collapsed" ? "collapsed" : "expanded"); } catch (e) { document.documentElement.setAttribute("data-sidebar", "expanded"); } })();
+</script>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<!-- Mockup controls: OUTSIDE the app window, not part of KeyFlow. App | Spec switches between the
+     clickable app and the design handover (which renders full-window without the app shell). -->
+<div class="stage" role="region" aria-label="Mockup controls, not part of the app">
+  <span class="stage-label"><span class="stage-mark" aria-hidden="true"></span>KeyFlow redesign · clickable mockup</span>
+  <div class="stage-switch" id="stage-switch"></div>
+  <span class="stage-hint">Outside the app window · not part of KeyFlow</span>
+</div>
+
+<div class="app" data-layout="app">
+
+  <!-- Custom Tauri title bar: data-tauri-drag-region makes the empty parts draggable -->
+  <header class="titlebar" data-tauri-drag-region>
+    <div class="titlebar-brand" data-tauri-drag-region>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-appmenu" aria-label="App menu" aria-haspopup="menu" style="gap:8px;padding:0 6px;margin-left:-6px">
+        <span id="brand-logo" style="display:inline-flex"></span>
+        <span class="brand-name">KeyFlow</span>
+        <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--text-4)"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <span class="brand-ver" id="brand-ver"></span>
+      <!-- Focus layout only (full-window editors): leaves the editor -->
+      <span class="titlebar-back-sep" aria-hidden="true"></span>
+      <button type="button" class="btn btn-ghost btn-sm titlebar-back" id="btn-focus-back" hidden>
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        <span class="titlebar-back-label">Back</span>
+      </button>
+    </div>
+    <div class="titlebar-drag" data-tauri-drag-region>
+      <div class="titlebar-crumb" id="crumb" aria-live="polite"></div>
+      <button type="button" class="titlebar-search" id="btn-search" aria-label="Search and commands (Ctrl+K)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></svg>
+        <span>Search macros, screens, actions</span>
+        <span class="kbd-group"><kbd class="kbd">Ctrl</kbd><kbd class="kbd">K</kbd></span>
+      </button>
+      <span class="engine-pill" id="engine-pill" role="status"></span>
+    </div>
+    <div class="titlebar-tools">
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" id="btn-theme" aria-label="Theme" aria-haspopup="menu" data-tip="Theme" data-tip-kbd="Ctrl+Shift+L"></button>
+    </div>
+    <div class="wincontrols" role="group" aria-label="Window">
+      <button type="button" class="winbtn" id="win-min" aria-label="Minimise"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg></button>
+      <button type="button" class="winbtn" id="win-max" aria-label="Maximise"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1"/></svg></button>
+      <button type="button" class="winbtn is-close" id="win-close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Sidebar: expanded (labels, WORKSPACE / TOOLS / APP, counts, engine card) or collapsed to the
+         54px icon rail. Toggle at the top or Ctrl+B; saved in localStorage "kf-sidebar". -->
+    <nav class="rail" id="sidebar" aria-label="Main">
+      <div class="rail-top"><button type="button" class="rail-toggle" id="btn-sidebar" aria-controls="sidebar" data-tip-side="right" data-tip-kbd="Ctrl+B"></button></div>
+      <div class="rail-nav" id="nav"></div>
+      <div class="rail-engine" id="rail-engine"><div></div></div>
+    </nav>
+    <div class="viewport">
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+</div>
+
+<script>
+/*__JS__*/
+</script>
+<script>
+/*__SCREENS__*/
+</script>
+</body>
+</html>

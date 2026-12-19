@@ -1,0 +1,176 @@
+/* #/recorder */
+.scr-recorder .rc-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4) var(--sp-5) var(--sp-5); }
+
+/* ---- deck ---- */
+.scr-recorder .rc-deck { min-height: 0; }
+.scr-recorder .rc-deck-card { display: flex; flex-direction: column; }
+.scr-recorder .rc-stage { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4) var(--sp-4); }
+
+/* Well around the button: an inset ring, tinted while recording */
+.scr-recorder .rc-ring {
+  position: relative; display: grid; place-items: center; width: 136px; height: 136px; border-radius: 50%;
+  background: var(--bg-well); box-shadow: var(--sh-well), inset 0 0 0 1px var(--border-subtle);
+}
+.scr-recorder .rc-ring::after {
+  content: ""; position: absolute; inset: 6px; border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 55%, transparent);
+  opacity: 0; transition: opacity var(--d-dialog) var(--ease-out);
+}
+.scr-recorder .rc-ring.is-rec::after { opacity: 1; animation: rc-breathe 2.4s ease-in-out infinite; }
+
+/* The record button: a physical round key with a firm edge (Kitchen tactile, round) */
+.scr-recorder .rc-rec { --depth: 6px; position: relative; width: 96px; height: calc(96px + var(--depth)); padding: 0 0 var(--depth); border-radius: 50%; margin-top: var(--depth); }
+.scr-recorder .rc-rec::before {
+  content: ""; position: absolute; left: 0; right: 0; top: var(--depth); bottom: 0; border-radius: 50%;
+  background: var(--gs-7); box-shadow: inset 0 -1px 0 var(--gs-8), 0 2px 4px rgb(0 0 0 / 0.12), 0 8px 16px -6px rgb(0 0 0 / 0.18);
+}
+html.dark .scr-recorder .rc-rec::before { background: var(--gs-1); box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.6), 0 2px 4px rgb(0 0 0 / 0.4), 0 8px 16px -6px rgb(0 0 0 / 0.5); }
+.scr-recorder .rc-rec-face {
+  position: relative; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
+  background: linear-gradient(to bottom, var(--white), var(--gs-2)); border: 1px solid var(--border);
+  box-shadow: var(--sh-inset-hi), inset 0 -2px 4px rgb(0 0 0 / 0.04);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+html.dark .scr-recorder .rc-rec-face { background: linear-gradient(to bottom, var(--gs-6), var(--gs-5)); border-color: var(--gs-7); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1); }
+@media (hover: hover) and (pointer: fine) { .scr-recorder .rc-rec:hover .rc-rec-face { transform: translateY(1px); } }
+.scr-recorder .rc-rec:active .rc-rec-face { transform: translateY(var(--depth)); }
+/* Latched while recording: stays down like a tape-deck key */
+.scr-recorder .rc-rec[aria-pressed="true"] .rc-rec-face { transform: translateY(calc(var(--depth) - 2px)); }
+.scr-recorder .rc-rec[aria-pressed="true"]:active .rc-rec-face { transform: translateY(var(--depth)); }
+.scr-recorder .rc-rec:focus-visible { outline: none; }
+.scr-recorder .rc-rec:focus-visible .rc-rec-face { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* Dot ↔ square: a crossfade with a small scale, never from 0 */
+.scr-recorder .rc-dot, .scr-recorder .rc-sq {
+  position: absolute; background: var(--rd-9);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 1px rgb(0 0 0 / 0.18), 0 1px 2px color-mix(in oklab, var(--rd-9) 40%, transparent);
+  transition: transform var(--d-pop) var(--ease-out), opacity var(--d-pop) var(--ease-out);
+}
+.scr-recorder .rc-dot { width: 30px; height: 30px; border-radius: 50%; }
+.scr-recorder .rc-sq { width: 24px; height: 24px; border-radius: var(--r-sm); opacity: 0; transform: scale(0.7) rotate(-8deg); }
+.scr-recorder .rc-rec[aria-pressed="true"] .rc-dot { opacity: 0; transform: scale(0.7); }
+.scr-recorder .rc-rec[aria-pressed="true"] .rc-sq { opacity: 1; transform: none; }
+
+.scr-recorder .rc-time { display: flex; align-items: baseline; font-size: var(--text-3xl); line-height: var(--lh-3xl); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-display); color: var(--text-1); margin-top: var(--sp-1); }
+.scr-recorder .rc-time-frac { color: var(--text-4); }
+.scr-recorder .rc-status { display: flex; align-items: center; gap: var(--sp-1_5); font-size: var(--text-sm); color: var(--text-2); font-weight: var(--fw-medium); min-height: 20px; }
+.scr-recorder .rc-status .t-faint { font-weight: var(--fw-regular); }
+
+.scr-recorder .rc-counts { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border-subtle); }
+.scr-recorder .rc-count { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--sp-1_5); align-items: center; padding: var(--sp-2_5) var(--sp-3); font-size: var(--text-xs); color: var(--text-3); }
+.scr-recorder .rc-count + .rc-count { border-left: 1px solid var(--border-subtle); }
+.scr-recorder .rc-count .icon { color: var(--text-4); }
+.scr-recorder .rc-count b { grid-column: 1 / -1; font-size: var(--text-lg); line-height: var(--lh-lg); color: var(--text-1); font-weight: var(--fw-semibold); }
+
+.scr-recorder .rc-opt-head { margin-top: var(--sp-1); }
+.scr-recorder .rc-opts { display: flex; flex-direction: column; padding: var(--sp-1); }
+.scr-recorder .rc-opt { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2_5); border-radius: var(--r-md); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .scr-recorder .rc-opt:hover { background: var(--bg-hover); } }
+.scr-recorder .rc-opt + .rc-opt { border-top: 1px solid var(--border-subtle); border-radius: 0 0 var(--r-md) var(--r-md); }
+.scr-recorder .rc-opt-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.scr-recorder .rc-opt-title { font-size: var(--text-sm); color: var(--text-1); font-weight: var(--fw-medium); }
+.scr-recorder .rc-opt-sub { font-size: var(--text-xs); color: var(--text-3); }
+
+/* ---- main panel ---- */
+.scr-recorder .rc-main { min-height: 0; }
+.scr-recorder .rc-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.scr-recorder .rc-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.scr-recorder .rc-hint { display: flex; align-items: center; gap: var(--sp-1_5); font-size: var(--text-xs); color: var(--text-3); padding-bottom: var(--sp-6); }
+.scr-recorder .rc-hint .icon { color: var(--text-4); }
+
+.scr-recorder .rc-list { flex: 1 1 auto; padding: var(--sp-1); counter-reset: ev; }
+.scr-recorder .rc-ev { display: flex; align-items: center; gap: var(--sp-2_5); min-height: 34px; padding: 0 var(--sp-2_5); border-radius: var(--r-md); font-size: var(--text-sm); color: var(--text-1); }
+.scr-recorder .rc-ev { position: relative; }
+.scr-recorder .rc-ev + .rc-ev::before { content: ""; position: absolute; left: var(--sp-2_5); right: var(--sp-2_5); top: 0; height: 1px; background: var(--border-subtle); }
+.scr-recorder .rc-ev.is-new { animation: rc-in 220ms var(--ease-out) both; }
+.scr-recorder .rc-ev-t { width: 62px; flex-shrink: 0; font-size: var(--text-xs); color: var(--text-4); }
+.scr-recorder .rc-ev-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: var(--sp-1_5); }
+.scr-recorder .rc-ev-kind { font-size: var(--text-xs); color: var(--text-4); width: 40px; text-align: right; flex-shrink: 0; }
+.scr-recorder .rc-ev-act { width: 24px; flex-shrink: 0; display: grid; place-items: center; }
+.scr-recorder .rc-ev[data-kind="move"] { color: var(--text-3); }
+.scr-recorder .rc-ev[data-state="out"] .rc-ev-label { color: var(--text-4); text-decoration: line-through; text-decoration-color: var(--gs-8); }
+.scr-recorder .rc-ev[data-state="out"] .cat-icon, .scr-recorder .rc-ev[data-state="out"] .rc-ev-t { opacity: 0.45; }
+@media (hover: hover) and (pointer: fine) { .scr-recorder .rc-review-list .rc-ev:hover { background: var(--bg-hover); } }
+.scr-recorder .rc-review-list .rc-ev .rc-ev-act .btn { opacity: 0; transition: opacity var(--d-fast) var(--ease); }
+.scr-recorder .rc-review-list .rc-ev:hover .rc-ev-act .btn, .scr-recorder .rc-review-list .rc-ev .rc-ev-act .btn:focus-visible, .scr-recorder .rc-review-list .rc-ev[data-state="out"] .rc-ev-act .btn { opacity: 1; }
+
+/* review: clean-up + trim */
+.scr-recorder .rc-clean { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2_5) var(--sp-3); border-bottom: 1px solid var(--border-subtle); }
+.scr-recorder .rc-clean .switch-label { font-size: var(--text-xs); }
+.scr-recorder .rc-trim { padding: var(--sp-2) var(--sp-3) var(--sp-2_5); border-bottom: 1px solid var(--border-subtle); }
+.scr-recorder .rc-trim-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 24px; margin-bottom: var(--sp-1_5); }
+.scr-recorder .rc-trim-info { font-size: var(--text-xs); color: var(--text-2); }
+.scr-recorder .rc-track { position: relative; height: 40px; border-radius: var(--r-md); background: var(--bg-well); box-shadow: var(--sh-well), inset 0 0 0 1px var(--border-subtle); margin: 0 7px; }
+.scr-recorder .rc-ticks { position: absolute; inset: 0; }
+.scr-recorder .rc-ticks i { position: absolute; top: 9px; bottom: 9px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--c, var(--gs-9)); }
+.scr-recorder .rc-ticks i.is-out { opacity: 0.3; }
+.scr-recorder .rc-shade { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--gs-12) 6%, transparent); pointer-events: none; }
+html.dark .scr-recorder .rc-shade { background: rgb(0 0 0 / 0.35); }
+.scr-recorder .rc-shade.is-l { left: 0; border-radius: var(--r-md) 0 0 var(--r-md); }
+.scr-recorder .rc-shade.is-r { right: 0; border-radius: 0 var(--r-md) var(--r-md) 0; }
+.scr-recorder .rc-sel { position: absolute; top: -1px; bottom: -1px; border: 1.5px solid var(--accent); border-radius: var(--r-sm); pointer-events: none; }
+.scr-recorder .rc-handle {
+  position: absolute; top: -4px; bottom: -4px; width: 14px; margin-left: -7px; border-radius: var(--r-sm); cursor: ew-resize; touch-action: none;
+  background: var(--bg-card); border: 1px solid var(--border-strong); border-bottom-width: 2px; box-shadow: var(--sh-small);
+  display: grid; place-items: center;
+  transition: transform var(--d-press) var(--ease-out), border-color var(--d-fast) var(--ease);
+}
+.scr-recorder .rc-handle::after { content: ""; width: 2px; height: 14px; border-radius: 1px; background: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .scr-recorder .rc-handle:hover { border-color: var(--accent); } }
+.scr-recorder .rc-handle.is-drag { transform: scale(1.08); border-color: var(--accent); }
+.scr-recorder .rc-trim-scale { display: flex; justify-content: space-between; font-size: var(--text-tiny); color: var(--text-4); margin: var(--sp-1) 7px 0; }
+
+/* save row */
+.scr-recorder .rc-save { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-2) var(--sp-1); }
+.scr-recorder .rc-name-field { flex: 0 1 260px; min-width: 170px; }
+.scr-recorder .rc-save-actions { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+
+/* ---- floating overlay (on <body>, host carries .scr-recorder) ---- */
+.scr-recorder.rc-host { position: fixed; inset: 0; pointer-events: none; z-index: 65; }
+.scr-recorder .rc-pill {
+  position: fixed; display: flex; align-items: center; gap: var(--sp-2); height: 40px; padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--r-full); background: var(--bg-raised); border: 1px solid var(--border); border-bottom-width: 2px;
+  box-shadow: var(--sh-dialog); pointer-events: auto; cursor: grab; user-select: none; touch-action: none;
+  font-size: var(--text-sm); color: var(--text-1);
+  transform-origin: top center;
+  transition: opacity var(--d-pop) var(--ease-out), transform var(--d-pop) var(--ease-out);
+}
+html.dark .scr-recorder .rc-pill { border-color: var(--gs-6); background: var(--gs-4); }
+.scr-recorder .rc-pill.is-drag { cursor: grabbing; }
+.scr-recorder .rc-pill[data-state="closed"] { opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none; transition-duration: var(--d-exit); }
+.scr-recorder .rc-pill[data-instant] { transition: none; }
+.scr-recorder .rc-grip { color: var(--text-4); display: grid; place-items: center; }
+.scr-recorder .rc-ov-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rd-9); box-shadow: 0 0 0 3px color-mix(in oklab, var(--rd-9) 20%, transparent); animation: rc-blink 1.2s ease-in-out infinite; }
+.scr-recorder .rc-ov-label { font-weight: var(--fw-semibold); }
+.scr-recorder .rc-ov-time { color: var(--text-2); min-width: 52px; }
+.scr-recorder .rc-ov-sep { width: 1px; height: 16px; background: var(--border); }
+.scr-recorder .rc-ov-count { font-size: var(--text-xs); color: var(--text-3); }
+.scr-recorder .rc-ov-stop {
+  display: inline-flex; align-items: center; gap: var(--sp-1_5); height: 30px; padding: 0 var(--sp-2) 0 var(--sp-2_5); margin-left: var(--sp-1);
+  border-radius: var(--r-full); background: var(--rd-9); color: var(--white); font-size: var(--text-xs); font-weight: var(--fw-semibold);
+  box-shadow: var(--sh-btn-primary); transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) { .scr-recorder .rc-ov-stop:hover { background: var(--rd-10); } }
+.scr-recorder .rc-ov-stop:active { transform: scale(0.97); }
+.scr-recorder .rc-ov-sq { width: 8px; height: 8px; border-radius: 2px; background: var(--white); }
+.scr-recorder .rc-ov-stop .kbd { background: transparent; color: var(--white); border-color: rgb(255 255 255 / 0.4); }
+
+@keyframes rc-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes rc-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes rc-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@keyframes rc-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .scr-recorder .rc-rec-face { transition: none; }
+  .scr-recorder .rc-rec:hover .rc-rec-face { transform: none; }
+  .scr-recorder .rc-dot, .scr-recorder .rc-sq { transition-property: opacity; }
+  .scr-recorder .rc-sq, .scr-recorder .rc-rec[aria-pressed="true"] .rc-dot { transform: none; }
+  .scr-recorder .rc-ring.is-rec::after, .scr-recorder .rc-ov-dot { animation: none; }
+  .scr-recorder .rc-ev.is-new { animation-name: rc-fade; }
+  .scr-recorder .rc-pill { transition-property: opacity; }
+  .scr-recorder .rc-pill[data-state="closed"] { transform: none; }
+  .scr-recorder .rc-handle { transition: none; }
+}
+@media (max-width: 1180px) {
+  .scr-recorder .rc-body { grid-template-columns: 260px minmax(0, 1fr); }
+}

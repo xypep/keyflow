@@ -21,6 +21,7 @@
 | 12 | Einfache Approval-Node (Nutzer muss bestätigen) | 🟡 | keine eigene Action; `Alert Dialog` (OK/Cancel) und `Prompt for User Input` kommen nah ran |
 | 13 | **NEU:** Doppelklick auf Export-Datei → KeyFlow öffnet + importiert | ❌ | siehe Abschnitt 3 |
 | 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ❌ | siehe Abschnitt 4 |
+| 15 | **NEU:** Mausbewegung mit einstellbarer Geschwindigkeit + Pfad | ❌ | `move_click_mouse` springt heute direkt ans Ziel (`rust-engine/src/input/mouse.rs`, `MOUSEEVENTF_ABSOLUTE`) – siehe Abschnitt 5 |
 
 ## 2. Geplante Actions (Windows) – was noch fehlt
 
@@ -93,3 +94,29 @@ Zusätzlich Stubs außerhalb des Plans: 13 Browser-Actions (B10), 11 Image-Manip
 - Synergie: KF 101 dient auch als Basis für das Obsidian-Tutorial-Template (To-Do #11) – einmal schreiben, zweimal nutzen
 
 **Zeitpunkt:** nach dem Tauri-Umbau (GOAL.md Etappe 3). Makro-Teil zuerst, NN-Teil mit Track B.
+
+## 5. Idee: Mausbewegung mit Geschwindigkeit und Pfad
+
+Stand 2026-12-19, aus dem Redesign-Review.
+
+**Heute:** Die Action `move_click_mouse` (Move and Click Mouse) setzt den Cursor in einem Schritt auf die Zielkoordinate. Es gibt keine sichtbare Bewegung und keine Geschwindigkeit.
+
+**Gewünscht:**
+- **Geschwindigkeit einstellbar:** pro Action, z. B. *Instant* (wie heute), *Schnell* oder *Natürlich*, oder als Dauer in ms bzw. in px/s.
+- **Pfad zwischen Punkten (abschaltbar):**
+  - Folgen mehrere Mausbewegungen aufeinander, z. B. (0,0) → (1000,0) → (1000,1000), kennt die App alle Punkte.
+  - Daraus kann sie einen Pfad rendern: eine Linie oder eine geglättete Kurve durch die Punkte, auf Wunsch mit leichter Zufallsabweichung, damit es menschlich wirkt.
+  - Der Nutzer schaltet das ein oder aus. Aus bedeutet: jeder Punkt wird wie heute direkt angesprungen.
+- **Im Editor (Redesign):**
+  - In den Properties der Maus-Action stehen ein Feld „Speed“ und ein Schalter „Smooth path“.
+  - Bei mehreren aufeinanderfolgenden Mausbewegungen zeigt eine kleine Vorschau die Punkte und den berechneten Pfad.
+
+**Umsetzung (Engine):**
+- In `rust-engine/src/input/mouse.rs` statt eines Sprungs eine Folge von Zwischenschritten senden (`SendInput`, z. B. alle 5–10 ms), interpoliert linear oder mit Bezier/Catmull-Rom über die Folge der Punkte.
+- Neue Parameter in `MoveClickMouseParams` (`src/models/action.ts`): `speed`, `smoothPath: boolean`, optional `jitter`.
+- Der Default bleibt *Instant*, damit bestehende Makros sich gleich verhalten.
+
+**Offen:**
+- Gilt der Pfad nur für direkt aufeinanderfolgende Mausbewegungen, oder auch über Pausen/andere Actions hinweg?
+- Soll der Recorder echte Bewegungen als Pfad aufzeichnen?
+
