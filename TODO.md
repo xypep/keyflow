@@ -22,6 +22,11 @@
 | 13 | **NEU:** Doppelklick auf Export-Datei → KeyFlow öffnet + importiert | ❌ | siehe Abschnitt 3 |
 | 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ❌ | siehe Abschnitt 4 |
 | 15 | **NEU:** Mausbewegung mit einstellbarer Geschwindigkeit + Pfad | ❌ | `move_click_mouse` springt heute direkt ans Ziel (`rust-engine/src/input/mouse.rs`, `MOUSEEVENTF_ABSOLUTE`) – siehe Abschnitt 5 |
+| 16 | **NEU:** Not-Aus-Hotkey, stoppt jedes Makro sofort | ❌ | eingeplant in GOAL.md Etappe 2 |
+| 17 | **NEU:** Variablen in jedem Textfeld, eine Schreibweise | ❌ | eingeplant in GOAL.md Etappe 2 |
+| 18 | **NEU:** Ask-AI-Action (Ollama, Claude, ChatGPT) | ❌ | siehe Abschnitt 6 |
+| 19 | **NEU:** Verlauf auch für Trigger-Läufe | ❌ | siehe Abschnitt 6 |
+| 20 | **NEU:** Rechte-Übersicht beim Import | ❌ | siehe Abschnitt 6 |
 
 ## 2. Geplante Actions (Windows) – was noch fehlt
 
@@ -120,3 +125,12 @@ Stand 2026-12-19, aus dem Redesign-Review.
 - Gilt der Pfad nur für direkt aufeinanderfolgende Mausbewegungen, oder auch über Pausen/andere Actions hinweg?
 - Soll der Recorder echte Bewegungen als Pfad aufzeichnen?
 
+## 6. Feature-Ideen aus dem Code-Review
+
+Stand 2026-12-22, Details zu den Befunden in [`REVIEW.md`](REVIEW.md). #18–#20 sind Vorschläge und noch **nicht** im `/goal`-Lauf eingeplant.
+
+- **Ask-AI-Action (#18):** Text an Ollama, Claude oder ChatGPT schicken, Antwort in eine Variable schreiben. Erledigt das AI-Template (#10) mit. API-Keys nicht im Makro oder Export speichern.
+- **Verlauf für Trigger-Läufe (#19):** Das Dashboard protokolliert bisher nur manuelle Starts (`logExecution` in `Editor.tsx`). Trigger-Läufe mit Auslöser, Dauer und Fehler ergänzen.
+- **Rechte-Übersicht beim Import (#20):** Die Import-Vorschau zeigt, was ein Makro darf, z. B. „führt Skripte aus, löscht Dateien, greift aufs Internet zu“. Passt zu #13.
+
+**Vorschlag für eine Etappe 6 nach dem Lauf:** Setup-Datei (#7), Approval-Node (#12), Telegram-Trigger (#5, braucht einen eigenen Test-Bot).

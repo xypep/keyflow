@@ -1,7 +1,7 @@
 # KeyFlow – Projekt-Index
 
 > Bestandsaufnahme vom 2026-12-18. Ziel: Überblick, was vorhanden ist und was fehlt.
-> Weiterführende Planung: [`ROADMAP.md`](ROADMAP.md), NN-Agent: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md)
+> Weiterführende Planung: [`ROADMAP.md`](ROADMAP.md), NN-Agent: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md), Code-Review: [`REVIEW.md`](REVIEW.md)
 
 ## 1. Was ist KeyFlow?
 
@@ -62,7 +62,7 @@ keyflow/
 |---|---|
 | Makro-Verwaltung | Gruppen, Makros, Editor, Persistenz via `localStorage` |
 | Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Telegram, OCR, Image-Match |
-| Triggers | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String |
+| Triggers (⚠️ nur Hotkey feuert, siehe [`REVIEW.md`](REVIEW.md) B1) | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String |
 | Tools | Debugger (Step/Continue), Test-Window, Recorder, Dashboard/Analytics, Snapshots/Diff |
 | Import/Export | Keyboard Maestro (Import + Export), Power Automate, KeyFlow v1 |
 | NN-Agent | Graph-Editor, Property-Panel, Agent-Toolbar, Rust-NN-Engine, Templates (u. a. Cookie Clicker), RPCs `start/pause/resume/reset_agent`, `save/load_weights` |

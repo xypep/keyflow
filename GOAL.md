@@ -1,7 +1,7 @@
 # KeyFlow – Plan für den autonomen `/goal`-Lauf
 
 > Stand: 2026-12-18 · Ausführung: Mini-PC mit Windows-VM, Claude Code läuft **in** der VM.
-> Basis: [`INDEX.md`](INDEX.md) · [`ROADMAP.md`](ROADMAP.md) · [`TODO.md`](TODO.md)
+> Basis: [`REVIEW.md`](REVIEW.md) · [`INDEX.md`](INDEX.md) · [`ROADMAP.md`](ROADMAP.md) · [`TODO.md`](TODO.md)
 
 ## 0. Wie `/goal` funktioniert (relevant für diesen Plan)
 
@@ -95,7 +95,19 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 - [ ] Test-Runner fürs Frontend einrichten (z. B. `vitest`)
 - [ ] GitHub-Actions-Workflow (`windows-latest`): `tsc`, `cargo check`, `cargo test`, Frontend-Tests
 
-**Fertig wenn:** `cargo test` und Frontend-Tests laufen grün, Ausgabe im Gespräch.
+**Bugs aus [`REVIEW.md`](REVIEW.md), vor dem Tauri-Umbau beheben, jeweils mit Test:**
+
+- [ ] B1: Trigger-Bindings zwischen Manager und Listener-Thread teilen (z. B. `Arc<Mutex<…>>` oder Kanal wie in `hotkey.rs`), für alle 6 betroffenen Listener. Test: Binding **nach** `start()` hinzufügen → feuert, entfernen → feuert nicht mehr
+- [ ] B2: Trigger bei jeder Änderung am Makro neu anmelden (anlegen, ändern, deaktivieren, löschen, importieren)
+- [ ] B3 + B4: Makros in eigenem Thread ausführen, `execute_macro` antwortet sofort, Ende kommt als Event. Test: Prompt-Makro bekommt seine Antwort
+- [ ] **Not-Aus:** globaler Hotkey + RPC `cancel_macro`. Cancel-Flag zwischen Actions **und** während Pausen, Schleifen und Prompts prüfen, gehaltene Tasten/Maustasten loslassen. Gilt auch für den NN-Agent
+- [ ] B5: Bot-Token auch bei Trigger-Starts mitgeben
+- [ ] B7: Variablen zentral vor dem Ausführen einer Action ersetzen, eine einheitliche Schreibweise, alte weiter unterstützen. S5 dabei beachten: Shell-Skripte bekommen Werte als Umgebungsvariablen
+- [ ] B8: Shift und Tastaturlayout im Textkürzel-Trigger beachten
+- [ ] S3: Parameter nicht mehr vollständig loggen, Token maskieren
+- [ ] S4: Prozess samt Kindprozessen beim Timeout beenden
+
+**Fertig wenn:** `cargo test` und Frontend-Tests laufen grün, jeder Punkt oben hat einen Test oder eine Begründung in `RUN_REPORT.md`, Ausgabe im Gespräch.
 
 ### Etappe 3 – Umbau auf Tauri 2
 
@@ -104,6 +116,8 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 - [ ] `electron/` ersetzen: `main.ts`, `ipc-bridge.ts`, `preload.ts` → `window.keyflow`-API auf Tauri `invoke`/`listen` mappen (Frontend-Code möglichst unverändert lassen)
 - [ ] `tray.ts` → Tauri Tray
 - [ ] `js-executor.ts` (Execute JavaScript lief in Node) → Ersatz: `rquickjs` oder `boa` (Entscheidung offen, siehe Abschnitt 5)
+- [ ] Beim Ersatz mit erledigen (siehe [`REVIEW.md`](REVIEW.md)): B6 `Execute JavaScript` wirklich ausführen, S2 Skripte ohne Zugriff auf Host, Dateien und Netzwerk, B9 Autostart über das Tauri-Plugin
+- [ ] S1: Speicherfehler dem Nutzer sichtbar melden, Snapshots getrennt von den Makros ablegen
 - [ ] Persistenz: `localStorage` → JSON-Dateien in `%APPDATA%\KeyFlow\` (mit `schemaVersion`), Migration bestehender Daten
 - [ ] Electron-Abhängigkeiten aus `package.json` entfernen
 - [ ] **Redesign umsetzen** nach der Design-Vorgabe in `design/` (siehe Abschnitt 5): Theme in `src/styles/theme.ts` ersetzen (aktuell helles macOS-Theme), Komponenten anpassen, Loading Screen mit Start-Animation (To-Do #3)
@@ -114,6 +128,8 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 
 - [ ] Test-Harness: pro Action ein Mini-Makro + Prüfung (Datei-Inhalt, Clipboard, Variable, Fenstertitel)
 - [ ] Alle Actions außer Sperrliste ausführen
+- [ ] Alle 7 Trigger-Arten der Engine je einmal echt auslösen, mit einem Trigger, der erst **nach** dem App-Start angelegt wurde
+- [ ] Not-Aus während einer langen Pause und einer Endlosschleife testen
 - [ ] Bericht als Tabelle: `action | ok | failed | stub | skipped (VM)` in `RUN_REPORT.md`
 - [ ] Bekannte Lücken bestätigen: `activate_neural_network` (Engine kennt sie nicht), Telegram-Trigger (Engine kennt ihn nicht), Stubs B10/B11
 
