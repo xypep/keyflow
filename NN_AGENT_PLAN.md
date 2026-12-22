@@ -85,7 +85,7 @@ Nach jeder Änderung mit B2 neu messen.
 
 ### B4 – HTML-Spiele mit vielen Läufen gleichzeitig · **L**
 
-Idee (2026-12-22): Ein Spiel, das aus **einer einzelnen HTML-Datei** besteht, lädt KeyFlow direkt und startet es vielfach parallel. Das geht mit einer echten App wie der Steam-Version von Cookie Clicker nicht: Dort gibt es nur ein Fenster und eine Maus.
+Idee (2026-12-22): Ein Spiel, das aus **einer einzelnen HTML-Datei** besteht, lädt KeyFlow direkt und startet es vielfach parallel. Eine echte App hat dagegen nur ein Fenster und eine Maus (siehe B5).
 
 **Ablauf für den Nutzer:** neuer Input-Node „HTML Game“ → Datei auswählen → Anzahl Läufe einstellen → trainieren. Ein Lauf ist als Vorschau sichtbar, die anderen laufen unsichtbar.
 
@@ -118,18 +118,40 @@ Eigenes Spiel des Nutzers (Tetris-Art, eine HTML-Datei). Trainiert wird **nur de
 - [ ] Zwischenbelohnungen (wenig Löcher, flacher Stapel): Zufälliges Spielen schafft nur etwa alle 30 Spiele eine Reihe
 - [ ] Rekord und Einstellungen des Nutzers nicht überschreiben (eigener `localStorage` pro Lauf)
 
+#### Zweites Spiel: Cookie Clicker (Browser-Version)
+
+Kommt nach „Steinschlag“. Größer und schwerer zu lernen, weil sich Upgrades oft erst spät auszahlen. Auch die Steam-Version ist nur eine Electron-App.
+
+- [ ] Browser-Version laden, Cookie-Stand direkt aus dem Spiel lesen (`Game.cookies`), kein OCR
+- [ ] Optional zum Zuschauen: Steam-Version mit kleiner Mod, die Zahlen schickt und Klicks auslöst
+
 #### Zuschauen
 
 - [ ] **Live:** Während des Trainings ist ein Lauf mit Grafik und in normaler Geschwindigkeit sichtbar, die anderen trainieren im Hintergrund weiter
 - [ ] **Abspielen:** Knopf „Watch“ lädt gespeicherte Gewichte und spielt ein Spiel ohne Zufallszüge und ohne weiteres Training. Tempo 1×, 2×, 5×, Pause
 - [ ] **Fortschritt vergleichen:** automatisch Zwischenstände speichern (z. B. nach 0, 1.000, 10.000 Spielen) und einzeln abspielen
 
-### B5 – Echte Apps und Spiele · **L**
+### B5 – Echte Apps und Spiele in VMs, KeyFlow steuert von außen · **L**
 
-Zum Beispiel Cookie Clicker über Steam: nur ein Lauf pro Bildschirm, in Echtzeit.
+Für Spiele ohne HTML. **Entschieden (2026-12-22):** Das Spiel läuft in einer VM, KeyFlow läuft **außerhalb** und verbindet sich per VNC. In der VM muss nichts von KeyFlow installiert sein.
 
-- [ ] Steuerung über Screenshot, OCR und Maus wie heute, KeyFlow in einer eigenen VM, damit sich Agent und Nutzer nicht um die Maus streiten
-- ⚠️ Ein im Simulator trainiertes Netz passt nur, wenn das echte Spiel **dieselben Zahlen** als Eingabe liefert, nicht Pixel
+```
+KeyFlow (Windows) ── VNC ──► VM 1 (Linux + Steam/Proton oder Windows) ── Spiel
+                  └─ VNC ──► VM 2 ── Spiel
+```
+
+- Bild kommt per VNC, Klicks und Tasten gehen per VNC zurück. Die echte Maus bleibt frei
+- Eine KeyFlow-Instanz kann mehrere VMs steuern, alle füttern **ein** NN
+- OCR läuft bei KeyFlow auf dem empfangenen Bild
+
+- [ ] VNC-Verbindung als weitere Umgebung (Schnittstelle aus B1): Bild holen, Maus und Tasten senden
+- [ ] Input-Node „Remote Screen“: Adresse, Port, Bildausschnitt, Vorschau
+- [ ] OCR auf ein übergebenes Bild umstellen, statt immer den eigenen Bildschirm aufzunehmen
+- [ ] Erst **eine** Linux-VM, Verzögerung zwischen Klick und neuem Bild messen, dann mehrere
+- [ ] Feste Auflösung in der VM, Verbindungsabbruch erkennen und den Schritt verwerfen
+- [ ] Sicherheit: VNC nur im lokalen Netz bzw. über Tunnel, immer mit Passwort, Passwort nicht im Graph oder Export speichern
+
+Grenzen: läuft in Echtzeit, 3D-Spiele sind ohne eigene Grafikkarte in der VM meist zu langsam, ein Steam-Account ist für ein laufendes Spiel gedacht. Anzahl der VMs hängt vom RAM ab.
 
 ### B6 – GPU · **L**, optional
 
@@ -144,6 +166,7 @@ Zum Beispiel Cookie Clicker über Steam: nur ein Lauf pro Bildschirm, in Echtzei
 |---|---|
 | 50 Umgebungen im Simulator | ✅ Bevorzugt, braucht weder Maus noch VM |
 | HTML-Spiel mit vielen Läufen (B4) | ✅ Für Spiele aus einer HTML-Datei |
+| Spiel in VMs, KeyFlow steuert von außen per VNC (B5) | ✅ Für echte Apps, Linux- und Windows-VMs |
 | KeyFlow in je einer Windows-VM | 🟡 Ohne Code-Umbau möglich, aber wenige VMs pro Rechner (RAM, CPU) |
 | Background Desktop (Track A3) | 🟡 Viele Spiele reagieren nicht auf `PostMessage` |
 | Mehrere Agents in einer KeyFlow-Instanz | ❌ Aktuell nur ein Pipeline-Platz, geteilte Maus |
