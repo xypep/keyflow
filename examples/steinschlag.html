@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Steinschlag</title>
+<style>
+:root {
+  --bg: #f7f6f3; --surface: #ffffff; --line: #e4e2dc;
+  --text: #2f3437; --muted: #6b6a66; --ink: #111111;
+  --grid: #f3f2ee; --hover: #333333; --press: #eceae4; --veil: rgba(255, 255, 255, .94);
+  color-scheme: light;
+  --cell: min(calc((100dvh - 80px) / 20), 34px);
+}
+:root[data-theme="dark"] {
+  --bg: #191918; --surface: #222221; --line: #383734;
+  --text: #dddbd5; --muted: #a09e97; --ink: #f4f2ec;
+  --grid: #2a2a28; --hover: #d6d3cb; --press: #32312f; --veil: rgba(34, 34, 33, .94);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: "SF Pro Display", "Helvetica Neue", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  display: grid; place-items: center; overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+main { display: grid; grid-template-columns: 160px auto 160px; gap: 40px; align-items: stretch; }
+.side { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
+h2 { font-size: 13px; font-weight: 400; color: var(--muted); margin-bottom: 4px; }
+.num { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+#score { font-size: 34px; letter-spacing: -.02em; color: var(--ink); line-height: 1.1; }
+#well { position: relative; background: var(--surface); outline: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+#board { display: block; width: calc(var(--cell) * 10); height: calc(var(--cell) * 20); }
+#hold { width: 88px; height: 56px; display: block; }
+#next { width: 88px; height: 256px; display: block; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; align-items: center; font-size: 13px; color: var(--muted); margin-top: auto; }
+kbd {
+  font: 12px/1 "SF Mono", Consolas, monospace; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; justify-self: start;
+}
+#overlay {
+  position: absolute; inset: 0; background: var(--veil);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; padding: 24px;
+}
+#overlay[hidden] { display: none; }
+#overlay h1 { font-size: 32px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; color: var(--ink); }
+#overlay p { font-size: 15px; color: var(--muted); line-height: 1.6; white-space: pre-line; max-width: 24ch; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+#play { background: var(--ink); color: var(--bg); font-weight: 600; font-size: 15px; padding: 12px 28px; border-radius: 6px; margin-top: 12px; transition: background .15s, transform .15s; }
+#play:hover { background: var(--hover); }
+#play:active { transform: scale(.98); }
+#modes { display: flex; gap: 2px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+#modes[hidden], #quit[hidden] { display: none; }
+#modes button { background: none; color: var(--muted); font-size: 14px; padding: 7px 14px; border-radius: 5px; }
+#modes button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.opts { display: grid; justify-items: start; gap: 2px; }
+.opt { text-align: left; background: none; color: var(--muted); font-size: 13px; padding: 4px 0; }
+.opt:hover { color: var(--ink); }
+#toast {
+  position: absolute; left: 0; right: 0; top: 20%; text-align: center; pointer-events: none;
+  font-size: 20px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); opacity: 0;
+}
+#toast.show { animation: toast 1s ease-out; }
+@keyframes toast { 0% { opacity: 0; transform: translateY(8px); } 15%, 65% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+#touch { display: none; }
+
+@media (max-width: 720px), (pointer: coarse) {
+  :root { --cell: min(calc((100dvh - 104px) / 20), calc((100vw - 124px) / 10)); }
+  body { place-items: start center; padding-top: 14px; }
+  main { grid-template-columns: auto 76px; gap: 14px 16px; }
+  .left { flex-direction: row; justify-content: space-between; gap: 12px; grid-column: 1 / -1; }
+  .left .num, #score { font-size: 18px; letter-spacing: 0; line-height: 1.2; }
+  #hold { width: 52px; height: 32px; }
+  #next { width: 60px; height: 180px; }
+  .keys { display: none; }
+}
+/* Tasten nur, wenn mit dem Finger gespielt wird (data-input setzt das Skript) */
+@media (max-width: 720px), (pointer: coarse) {
+  :root[data-input="touch"] { --cell: min(calc((100dvh - 262px) / 20), calc((100vw - 124px) / 10)); }
+  [data-input="touch"] #touch {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    position: fixed; left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  #touch button { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; height: 58px; font-size: 14px; touch-action: none; }
+  #touch button[aria-label] { font-size: 22px; }
+  #touch button:active { background: var(--press); }
+}
+@media (prefers-reduced-motion: reduce) { #toast.show { animation-timing-function: step-end; } #play { transition: none; } }
+</style>
+<script>
+// Vor dem ersten Zeichnen setzen, damit nichts hell aufblitzt
+(() => {
+  let t = null;
+  try { t = localStorage.getItem('steinschlag.theme'); } catch {}
+  if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+  // Handys starten mit Touch-Tasten, alles andere erst nach der ersten Berührung
+  document.documentElement.dataset.input = matchMedia('(pointer: coarse) and (max-width: 500px)').matches ? 'touch' : 'keys';
+})();
+</script>
+</head>
+<body>
+<main>
+  <section class="side left">
+    <div><h2>Punkte</h2><div class="num" id="score">0</div></div>
+    <div><h2>Rekord</h2><div class="num" id="best">0</div></div>
+    <div><h2>Level</h2><div class="num" id="level">1</div></div>
+    <div><h2 id="linesLabel">Reihen</h2><div class="num" id="lines">0</div></div>
+    <div><h2>Halten</h2><canvas id="hold"></canvas></div>
+  </section>
+
+  <div id="well">
+    <canvas id="board"></canvas>
+    <div id="toast" role="status"></div>
+    <div id="overlay">
+      <h1 id="title">Steinschlag</h1>
+      <p id="msg">Fülle Reihen, bevor der Stapel oben ankommt.</p>
+      <div id="modes" role="group" aria-label="Modus">
+        <button data-mode="classic">Klassisch</button><button data-mode="sand">Sand</button>
+      </div>
+      <button id="play">Spielen</button>
+      <button class="opt" id="quit" hidden>Zum Menü</button>
+    </div>
+  </div>
+
+  <section class="side right">
+    <div><h2>Als Nächstes</h2><canvas id="next"></canvas></div>
+    <div class="keys">
+      <kbd>← →</kbd><span>bewegen</span>
+      <kbd>↑</kbd><span>drehen</span>
+      <kbd>Z</kbd><span>zurückdrehen</span>
+      <kbd>↓</kbd><span>schneller</span>
+      <kbd>Leer</kbd><span>fallen lassen</span>
+      <kbd>C</kbd><span>halten</span>
+      <kbd>P</kbd><span>Pause</span>
+      <kbd>R</kbd><span>Neustart</span>
+    </div>
+    <div class="opts"><button class="opt" id="sound"></button><button class="opt" id="theme"></button></div>
+  </section>
+</main>
+
+<div id="touch">
+  <button data-a="left" aria-label="Links">←</button><button data-a="right" aria-label="Rechts">→</button>
+  <button data-a="ccw" aria-label="Zurückdrehen">↺</button><button data-a="cw" aria-label="Drehen">↻</button>
+  <button data-a="hold">Halten</button><button data-a="down" aria-label="Runter">↓</button>
+  <button data-a="drop">Fallen</button><button data-a="pause">Pause</button>
+</div>
+
+<script>
+'use strict';
+const W = 10, H = 22, HIDDEN = 2;            // die obersten 2 Reihen sind unsichtbar
+const DAS = 160, ARR = 40, SOFT = 40;        // Tastenwiederholung und Soft Drop in ms
+const LOCK_DELAY = 500, MAX_RESETS = 15, CLEAR_TIME = 240;
+
+const SHAPES = {
+  I: ['....', 'XXXX', '....', '....'], O: ['XX', 'XX'], T: ['.X.', 'XXX', '...'],
+  S: ['.XX', 'XX.', '...'], Z: ['XX.', '.XX', '...'], J: ['X..', 'XXX', '...'], L: ['..X', 'XXX', '...'],
+};
+const COLORS = { I: '#7fb2c4', O: '#e3bd62', T: '#a48fbd', S: '#8fb08a', Z: '#d2827a', J: '#7189b3', L: '#d9a077' };
+
+// SRS-Wandkicks (x nach rechts, y nach OBEN)
+const K1 = [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]], K2 = [[0,0],[1,0],[1,-1],[0,2],[1,2]];
+const K3 = [[0,0],[1,0],[1,1],[0,-2],[1,-2]],    K4 = [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]];
+const KICKS = { '01': K1, '21': K1, '10': K2, '12': K2, '23': K3, '03': K3, '32': K4, '30': K4 };
+const I1 = [[0,0],[-2,0],[1,0],[-2,-1],[1,2]], I2 = [[0,0],[2,0],[-1,0],[2,1],[-1,-2]];
+const I3 = [[0,0],[-1,0],[2,0],[-1,2],[2,-1]], I4 = [[0,0],[1,0],[-2,0],[1,-2],[-2,1]];
+const KICKS_I = { '01': I1, '32': I1, '10': I2, '23': I2, '12': I3, '03': I3, '21': I4, '30': I4 };
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem('steinschlag.' + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem('steinschlag.' + k, v); } catch {} },
+};
+
+let state = 'menu';                          // menu | play | clear | pause | over
+let grid, bag, queue, cur, held, canHold, score, lines, level, combo;
+let fallT, lockT, resets, clearT, clearing, resumeState;
+let mode = store.get('mode') === 'sand' ? 'sand' : 'classic';
+const bests = { classic: Number(store.get('best')) || 0, sand: Number(store.get('best.sand')) || 0 };
+let soundOn = store.get('sound') !== 'off';
+const input = { dir: 0, left: false, right: false, down: false, t: 0 };
+
+/* ---------- Sand ---------- */
+const N = 8, GW = W * N, GH = H * N;         // ein Kästchen besteht aus N x N Körnern
+const SAND_TICK = 8, SAND_LOCK = 150, SPAWN_WAIT = 150, SAND_CLEAR = 360, CLEARS_PER_LEVEL = 5;
+const SAND_COLORS = ['', '#d2827a', '#e3bd62', '#8fb08a', '#7189b3'];
+let sand = new Uint8Array(GW * GH);          // 0 = leer, sonst Farbe * 4 + Helligkeit
+let sandT, sandMoving, sandDirty, tickNo = 0, spawnT, chain, colorBag, clearMask = null;
+
+const isSand = () => mode === 'sand';
+const unit = () => isSand() ? 1 / N : 1;     // kleinste Fallstrecke in Kästchen
+const grain = (color, x, y) => color * 4 + ((x * 7 + y * 13 + (x * y) % 5) & 3);
+
+function sandTick() {
+  let moved = false;
+  tickNo++;
+  for (let y = GH - 2; y >= 0; y--) {
+    const flip = (y + tickNo) & 1;
+    for (let k = 0; k < GW; k++) {
+      const x = flip ? GW - 1 - k : k, i = y * GW + x, v = sand[i];
+      if (!v) continue;
+      let to = i + GW;
+      if (sand[to]) {                        // unten belegt: schräg abrutschen
+        const d = Math.random() < .5 ? -1 : 1;
+        const free = e => x + e >= 0 && x + e < GW && !sand[i + e] && !sand[i + GW + e];
+        if (free(d)) to += d; else if (free(-d)) to -= d; else continue;
+      }
+      sand[to] = v; sand[i] = 0; moved = true;
+    }
+  }
+  sandMoving = moved;
+  if (moved) sandDirty = true;
+}
+
+// Sucht Flächen einer Farbe, die von der linken bis zur rechten Wand reichen
+function findBridges() {
+  const seen = new Uint8Array(GW * GH), mask = new Uint8Array(GW * GH);
+  let count = 0;
+  for (let sy = 0; sy < GH; sy++) {
+    const start = sy * GW;
+    if (!sand[start] || seen[start]) continue;
+    const color = sand[start] >> 2, area = [start];
+    let right = false;
+    seen[start] = 1;
+    for (let q = 0; q < area.length; q++) {
+      const x = area[q] % GW, y = (area[q] - x) / GW;
+      if (x === GW - 1) right = true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {   // nur Kanten, über Ecken wäre es zu leicht
+        const nx = x + dx, ny = y + dy, n = ny * GW + nx;
+        if (nx < 0 || nx >= GW || ny < 0 || ny >= GH || seen[n] || sand[n] >> 2 !== color) continue;
+        seen[n] = 1; area.push(n);
+      }
+    }
+    if (right) { count += area.length; for (const i of area) mask[i] = 1; }
+  }
+  return count ? { mask, count } : null;
+}
+
+function startSandClear({ mask, count }) {
+  clearMask = mask; state = 'clear'; clearT = 0;
+  chain++; lines++;
+  score += Math.round(count / (N * N) * 10) * level * chain;
+  const old = level;
+  level = Math.floor(lines / CLEARS_PER_LEVEL) + 1;
+  toast(level > old ? 'Level ' + level : chain > 1 ? chain + 'er-Kette' : '');
+  for (let i = 0; i < 3 + chain; i++) beep(330 * Math.pow(1.26, i), .12, .05, i * .06);
+  hud();
+}
+
+function stepSand(dt) {
+  sandT += dt;
+  while (sandT >= SAND_TICK) { sandT -= SAND_TICK; sandTick(); }
+  if (sandDirty) {
+    sandDirty = false;
+    const hit = findBridges();
+    if (hit) { startSandClear(hit); return false; }
+  }
+  if (!cur) {                                // kurz warten, bis oben Platz ist
+    spawnT += dt;
+    const m = shapeOf(queue[0]);
+    if (spawnT >= SPAWN_WAIT && (!sandMoving || fits(m, spawnX(m), 1))) spawn(takeNext());
+    return false;
+  }
+  return true;
+}
+
+/* ---------- Spiellogik ---------- */
+// Ein Stein ist 'T' (klassisch) oder 'T3' (Sand: Form + Farbnummer)
+const shapeOf = id => SHAPES[id[0]].map(r => [...r].map(c => c === 'X'));
+const colorOf = id => id[1] ? SAND_COLORS[id[1]] : COLORS[id];
+const spawnX = m => Math.floor((W - m.length) / 2);
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const emptyRow = () => Array(W).fill(null);
+
+function takeNext() {
+  while (queue.length < 6) {
+    if (!bag.length) bag = shuffle(Object.keys(SHAPES));   // 7er-Beutel: jeder Stein einmal pro Runde
+    let id = bag.pop();
+    if (isSand()) {
+      if (!colorBag.length) colorBag = shuffle([1, 2, 3, 4, 1, 2, 3, 4]);
+      id += colorBag.pop();
+    }
+    queue.push(id);
+  }
+  return queue.shift();
+}
+
+function rotated(m, dir) {
+  const n = m.length;
+  return m.map((_, y) => m.map((_, x) => dir > 0 ? m[n - 1 - x][y] : m[x][n - 1 - y]));
+}
+
+function fits(m, px, py) {
+  if (isSand()) return fitsSand(m, px, py);
+  return m.every((row, y) => row.every((c, x) => {
+    if (!c) return true;
+    const gx = px + x, gy = py + y;
+    return gx >= 0 && gx < W && gy < H && (gy < 0 || !grid[gy][gx]);
+  }));
+}
+
+function fitsSand(m, px, py) {
+  return m.every((row, y) => row.every((c, x) => {
+    if (!c) return true;
+    const x0 = (px + x) * N, y0 = Math.round((py + y) * N);
+    if (x0 < 0 || x0 >= GW || y0 + N > GH) return false;
+    for (let gy = Math.max(0, y0); gy < y0 + N; gy++)
+      for (let gx = x0; gx < x0 + N; gx++) if (sand[gy * GW + gx]) return false;
+    return true;
+  }));
+}
+
+function spawn(id) {
+  const m = shapeOf(id);
+  cur = { id, type: id[0], m, r: 0, x: spawnX(m), y: 1 };
+  if (!fits(m, cur.x, cur.y)) cur.y--;
+  fallT = lockT = resets = 0;
+  if (!fits(m, cur.x, cur.y)) gameOver();
+}
+
+function resetGame() {
+  grid = Array.from({ length: H }, emptyRow);
+  sand.fill(0); clearMask = null; colorBag = [];
+  sandT = spawnT = chain = 0; sandMoving = sandDirty = false;
+  bag = []; queue = []; held = cur = null; canHold = true;
+  score = lines = clearT = 0; level = 1; combo = -1; clearing = [];
+  releaseKeys(); toast('');
+}
+
+function newGame() {
+  resetGame();
+  state = 'play';
+  $('overlay').hidden = true;
+  spawn(takeNext());
+  hud();
+}
+
+const INTRO = {
+  classic: 'Fülle Reihen, bevor der Stapel oben ankommt.',
+  sand: 'Verbinde eine Farbe von der linken bis zur rechten Wand.',
+};
+
+function toMenu(m) {
+  if (state !== 'menu') saveBest();
+  mode = m; store.set('mode', m);
+  resetGame();
+  state = 'menu';
+  show('Steinschlag', INTRO[m], 'Spielen');
+  hud();
+}
+
+function saveBest() {
+  if (score <= bests[mode]) return false;
+  bests[mode] = score;
+  store.set(isSand() ? 'best.sand' : 'best', score);
+  return true;
+}
+
+const grounded = () => !fits(cur.m, cur.x, cur.y + unit());
+
+function touched() {                         // Bewegung am Boden verlängert die Zeit, aber begrenzt
+  if (resets < MAX_RESETS && lockT > 0) { lockT = 0; resets++; }
+}
+
+function move(dx) {
+  if (!fits(cur.m, cur.x + dx, cur.y)) return false;
+  cur.x += dx; touched(); beep(190, .03, .025);
+  return true;
+}
+
+function rotate(dir) {
+  if (cur.type === 'O') return;
+  const m = rotated(cur.m, dir), to = (cur.r + dir + 4) % 4;
+  const kicks = (cur.type === 'I' ? KICKS_I : KICKS)['' + cur.r + to];
+  for (const [kx, ky] of kicks) {
+    if (fits(m, cur.x + kx, cur.y - ky)) {
+      Object.assign(cur, { m, r: to, x: cur.x + kx, y: cur.y - ky });
+      touched(); beep(300, .04, .03);
+      return;
+    }
+  }
+}
+
+function ghostY() {
+  const u = unit();
+  let y = cur.y;
+  while (fits(cur.m, cur.x, y + u)) y += u;
+  return y;
+}
+
+function hardDrop() {
+  const y = ghostY();
+  score += Math.round((y - cur.y) * 2);
+  cur.y = y;
+  lock();
+}
+
+function hold() {
+  if (!canHold) return;
+  const swap = held;
+  held = cur.id;
+  canHold = false;
+  spawn(swap || takeNext());
+}
+
+function lock() {
+  if (isSand()) { lockSand(); return; }
+  let visible = false;
+  cur.m.forEach((row, y) => row.forEach((c, x) => {
+    if (!c) return;
+    const gy = cur.y + y;
+    if (gy >= HIDDEN) visible = true;
+    if (gy >= 0) grid[gy][cur.x + x] = cur.type;
+  }));
+  beep(110, .07, .06);
+  if (!visible) { gameOver(); return; }
+  cur = null;
+  clearing = grid.flatMap((row, y) => row.every(Boolean) ? [y] : []);
+  if (clearing.length) scoreLines(clearing.length);
+  else { combo = -1; canHold = true; spawn(takeNext()); }
+  hud();
+}
+
+function lockSand() {
+  let visible = false;
+  cur.m.forEach((row, y) => row.forEach((c, x) => {
+    if (!c) return;
+    const x0 = (cur.x + x) * N, y0 = Math.round((cur.y + y) * N);
+    if (y0 + N > HIDDEN * N) visible = true;
+    for (let gy = 0; gy < N; gy++) for (let gx = 0; gx < N; gx++) {
+      const i = (y0 + gy) * GW + x0 + gx;
+      if (i >= 0 && !sand[i]) sand[i] = grain(+cur.id[1], x * N + gx, y * N + gy);
+    }
+  }));
+  beep(110, .07, .06);
+  if (!visible) { gameOver(); return; }
+  cur = null; spawnT = 0; chain = 0; canHold = true; sandDirty = true;
+  hud();
+}
+
+function scoreLines(n) {
+  combo++;
+  score += [0, 100, 300, 500, 800][n] * level + (combo > 0 ? 50 * combo * level : 0);
+  lines += n;
+  const old = level;
+  level = Math.floor(lines / 10) + 1;
+  state = 'clear'; clearT = 0;
+  toast(level > old ? 'Level ' + level : n === 4 ? 'Vier auf einmal!' : combo > 1 ? combo + 'er-Kombo' : '');
+  for (let i = 0; i < n + 1; i++) beep(330 * Math.pow(1.26, i), .12, .05, i * .06);
+}
+
+function finishClear() {
+  if (isSand()) {
+    for (let i = 0; i < sand.length; i++) if (clearMask[i]) sand[i] = 0;
+    clearMask = null; sandDirty = true; state = 'play';
+    return;
+  }
+  grid = grid.filter((_, y) => !clearing.includes(y));
+  while (grid.length < H) grid.unshift(emptyRow());
+  clearing = [];
+  canHold = true;
+  state = 'play';
+  spawn(takeNext());
+  hud();
+}
+
+function gameOver() {
+  state = 'over';
+  const record = saveBest();
+  [330, 262, 196].forEach((f, i) => beep(f, .22, .06, i * .16));
+  hud();
+  show('Vorbei', `${score.toLocaleString('de-DE')} Punkte, ${lines} ${isSand() ? 'Mal abgeräumt' : 'Reihen'}${record ? '\nNeuer Rekord!' : ''}`, 'Nochmal');
+}
+
+function togglePause() {
+  if (state === 'play' || state === 'clear') {
+    resumeState = state; state = 'pause'; releaseKeys();
+    show('Pause', 'Mit P oder Esc geht es weiter.', 'Weiter');
+  } else if (state === 'pause') {
+    state = resumeState; $('overlay').hidden = true;
+  }
+}
+
+// Fallzeit pro Reihe in ms, wird mit jedem Level kürzer
+const gravity = () => Math.pow(.8 - (Math.min(level, 20) - 1) * .007, Math.min(level, 20) - 1) * 1000;
+
+function step(dt) {
+  if (state === 'clear') { clearT += dt; if (clearT >= (isSand() ? SAND_CLEAR : CLEAR_TIME)) finishClear(); return; }
+  if (state !== 'play') return;
+  if (isSand() && !stepSand(dt)) return;
+
+  if (input.dir) {
+    input.t += dt;
+    while (input.t >= DAS) { input.t -= ARR; if (!move(input.dir)) { input.t = DAS - ARR; break; } }
+  }
+  const u = unit(), speed = (input.down ? Math.min(SOFT, gravity()) : gravity()) * u;
+  fallT += dt;
+  while (fallT >= speed && !grounded()) {
+    fallT -= speed; cur.y += u; lockT = 0;
+    if (input.down && !isSand()) { score++; hud(); }
+  }
+  if (grounded()) {
+    fallT = 0; lockT += dt;
+    if (lockT >= (isSand() ? SAND_LOCK : LOCK_DELAY)) lock();
+  }
+}
+
+/* ---------- Zeichnen ---------- */
+const root = document.documentElement, colors = {};
+function setTheme(t) {
+  root.dataset.theme = t;
+  const css = getComputedStyle(root);
+  colors.grid = css.getPropertyValue('--grid').trim();
+  colors.text = css.getPropertyValue('--text').trim();
+  $('theme').textContent = t === 'dark' ? 'Design: dunkel' : 'Design: hell';
+}
+
+const boardC = $('board'), holdC = $('hold'), nextC = $('next');
+
+function prep(canvas) {                      // scharf auf jedem Display
+  const d = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const pw = Math.round(w * d), ph = Math.round(h * d);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  const c = canvas.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0);
+  c.clearRect(0, 0, w, h);
+  return [c, w, h];
+}
+
+function tile(c, x, y, s, color) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.roundRect(x + 1, y + 1, s - 2, s - 2, s * .12);
+  c.fill();
+}
+
+function draw() {
+  const [c, w, h] = prep(boardC), s = w / W;
+  c.strokeStyle = colors.grid; c.lineWidth = 1; c.beginPath();
+  for (let x = 1; x < W; x++) { c.moveTo(x * s, 0); c.lineTo(x * s, h); }
+  for (let y = 1; y < H - HIDDEN; y++) { c.moveTo(0, y * s); c.lineTo(w, y * s); }
+  c.stroke();
+  if (isSand()) drawSand(c, w, h); else drawBlocks(c, s);
+
+  const [hc, hw, hh] = prep(holdC);
+  if (held) { hc.globalAlpha = canHold ? 1 : .4; mini(hc, held, 0, hw, hh); hc.globalAlpha = 1; }
+  const [nc, nw, nh] = prep(nextC);
+  queue.slice(0, 4).forEach((t, i) => mini(nc, t, i * nh / 4, nw, nh / 4));
+}
+
+const sandC = document.createElement('canvas');
+sandC.width = GW; sandC.height = GH - HIDDEN * N;
+const sandX = sandC.getContext('2d'), sandImg = sandX.createImageData(sandC.width, sandC.height);
+const sandPx = new Uint32Array(sandImg.data.buffer);
+const rgb = (hex, f = 1) => [1, 3, 5].reduce((v, p, i) => v | Math.min(255, parseInt(hex.slice(p, p + 2), 16) * f) << (8 * i), 0) >>> 0;
+const withAlpha = (v, a) => (v | a << 24) >>> 0;
+const PALETTE = SAND_COLORS.flatMap(h => [.93, .98, 1.02, 1.07].map(f => h ? withAlpha(rgb(h, f), 255) : 0));
+
+function drawSand(c, w, h) {
+  const off = HIDDEN * N * GW, p = clearT / SAND_CLEAR * GW, flash = withAlpha(rgb(colors.text), 255);
+  for (let i = 0; i < sandPx.length; i++) {
+    const j = i + off;                       // verbundene Farbe leuchtet auf und verschwindet von links
+    sandPx[i] = clearMask && clearMask[j] ? (i % GW < p ? 0 : flash) : PALETTE[sand[j]];
+  }
+  if (cur) {
+    const put = (top, alpha) => cur.m.forEach((row, y) => row.forEach((on, x) => {
+      if (!on) return;
+      const x0 = (cur.x + x) * N, y0 = Math.round((top + y - HIDDEN) * N);
+      for (let gy = 0; gy < N; gy++) for (let gx = 0; gx < N; gx++) {
+        const i = (y0 + gy) * GW + x0 + gx;
+        if (i < 0 || (alpha < 255 && sandPx[i])) continue;
+        sandPx[i] = withAlpha(PALETTE[grain(+cur.id[1], x * N + gx, y * N + gy)] & 0xffffff, alpha);
+      }
+    }));
+    put(ghostY(), 80);
+    put(cur.y, 255);
+  }
+  sandX.putImageData(sandImg, 0, 0);
+  c.imageSmoothingEnabled = false;
+  c.drawImage(sandC, 0, 0, w, h);
+}
+
+function drawBlocks(c, s) {
+  const p = Math.min(1, clearT / CLEAR_TIME);
+  for (let y = HIDDEN; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!grid[y][x]) continue;
+    const gone = clearing.includes(y);
+    if (gone && Math.abs(x - 4.5) < p * 5.5) continue;   // Reihe löst sich von der Mitte auf
+    tile(c, x * s, (y - HIDDEN) * s, s, gone ? colors.text : COLORS[grid[y][x]]);
+  }
+  if (cur) {
+    const gy = ghostY();
+    cur.m.forEach((row, y) => row.forEach((on, x) => {
+      if (!on) return;
+      const px = (cur.x + x) * s;
+      c.globalAlpha = .38;
+      tile(c, px, (gy + y - HIDDEN) * s, s, colorOf(cur.id));
+      c.globalAlpha = 1;
+    }));
+    cur.m.forEach((row, y) => row.forEach((on, x) => {
+      if (on) tile(c, (cur.x + x) * s, (cur.y + y - HIDDEN) * s, s, colorOf(cur.id));
+    }));
+  }
+
+}
+
+function mini(c, id, top, w, h) {
+  const rows = SHAPES[id[0]].filter(r => r.includes('X')), s = w / 4.6;
+  const ox = 0, oy = top + (h - rows.length * s) / 2;
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === 'X') tile(c, ox + x * s, oy + y * s, s, colorOf(id)); }));
+}
+
+function hud() {
+  const f = n => n.toLocaleString('de-DE');
+  $('score').textContent = f(score || 0);
+  $('best').textContent = f(Math.max(bests[mode], score || 0));
+  $('level').textContent = level || 1;
+  $('lines').textContent = lines || 0;
+  $('linesLabel').textContent = isSand() ? 'Abgeräumt' : 'Reihen';
+  $('sound').textContent = soundOn ? 'Ton: an' : 'Ton: aus';
+}
+
+function show(title, msg, button) {
+  $('title').textContent = title; $('msg').textContent = msg; $('play').textContent = button;
+  $('modes').hidden = state === 'pause';
+  $('quit').hidden = state !== 'pause';
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  $('overlay').hidden = false;
+}
+
+function toast(text) {
+  const t = $('toast');
+  t.classList.remove('show');
+  t.textContent = text;
+  if (text) { void t.offsetWidth; t.classList.add('show'); }
+}
+
+/* ---------- Ton ---------- */
+let audio;
+function beep(freq, dur, vol, delay = 0) {
+  if (!soundOn) return;
+  try {
+    audio = audio || new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + dur);
+  } catch {}
+}
+
+/* ---------- Eingabe ---------- */
+const KEYMAP = {
+  ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'cw', KeyX: 'cw',
+  KeyZ: 'ccw', KeyY: 'ccw', Space: 'drop', KeyC: 'hold', KeyP: 'pause', Escape: 'pause', KeyR: 'restart',
+};
+
+function releaseKeys() { input.left = input.right = input.down = false; input.dir = 0; input.t = 0; }
+
+function press(a) {
+  if (a === 'pause') return togglePause();
+  if (a === 'restart') { if (state !== 'menu') { saveBest(); newGame(); } return; }
+  if (a === 'left' || a === 'right') {
+    if (state !== 'play' && state !== 'clear') return;
+    input[a] = true; input.dir = a === 'left' ? -1 : 1; input.t = 0;
+    if (state === 'play' && cur) move(input.dir);
+    return;
+  }
+  if (a === 'down') {
+    if (state !== 'play' && state !== 'clear') return;
+    input.down = true;
+    fallT = Math.min(SOFT, gravity()) * unit();       // angesammelte Fallzeit verwerfen: genau eine Reihe sofort
+    return;
+  }
+  if (state !== 'play' || !cur) return;
+  if (a === 'cw') rotate(1);
+  else if (a === 'ccw') rotate(-1);
+  else if (a === 'drop') hardDrop();
+  else if (a === 'hold') hold();
+}
+
+function release(a) {
+  if (a === 'down') input.down = false;
+  if (a === 'left' || a === 'right') {
+    input[a] = false; input.t = 0;
+    input.dir = input.left ? -1 : input.right ? 1 : 0;
+  }
+}
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const a = KEYMAP[e.code];
+  if (!a) return;
+  // Im Menü soll die Leertaste den fokussierten Button auslösen
+  if (e.code === 'Space' && state !== 'play' && state !== 'clear') return;
+  e.preventDefault();
+  root.dataset.input = 'keys';
+  if (!e.repeat) press(a);
+});
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') root.dataset.input = 'touch'; }, true);
+addEventListener('keyup', e => { const a = KEYMAP[e.code]; if (a) release(a); });
+addEventListener('blur', () => { if (state === 'play' || state === 'clear') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'clear')) togglePause(); });
+
+$('play').addEventListener('click', () => { $('play').blur(); state === 'pause' ? togglePause() : newGame(); });
+document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => toMenu(b.dataset.mode)));
+$('quit').addEventListener('click', () => toMenu(mode));
+$('sound').addEventListener('click', () => {
+  soundOn = !soundOn; store.set('sound', soundOn ? 'on' : 'off'); $('sound').blur(); hud();
+});
+$('theme').addEventListener('click', () => {
+  const t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  store.set('theme', t); setTheme(t); $('theme').blur();
+});
+// Ohne eigene Wahl dem System folgen, auch wenn es während des Spiels wechselt
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+  if (!store.get('theme')) setTheme(e.matches ? 'dark' : 'light');
+});
+document.querySelectorAll('#touch button').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(b.dataset.a); });
+  for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => release(b.dataset.a));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+});
+
+/* ---------- Start ---------- */
+let last = performance.now();
+function frame(now) {
+  step(Math.min(now - last, 100));
+  last = now;
+  draw();
+  requestAnimationFrame(frame);
+}
+setTheme(root.dataset.theme);
+toMenu(mode);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -108,7 +108,7 @@ Alle Läufe füttern **ein** NN. Anbindung über die Umgebungs-Schnittstelle aus
 
 #### Beispielspiel: „Steinschlag“
 
-Eigenes Spiel des Nutzers (Tetris-Art, eine HTML-Datei). Trainiert wird **nur der Modus „Klassisch“**, nicht „Sand“. Die Datei liegt noch nicht im Repo.
+Eigenes Spiel des Nutzers (Tetris-Art, eine HTML-Datei). Trainiert wird **nur der Modus „Klassisch“**, nicht „Sand“. Datei: [`examples/steinschlag.html`](examples/steinschlag.html).
 
 - Messung 2026-12-22, ohne Grafik, zufällige Züge, ohne NN, ein Prozess: rund 4.450 Spiele bzw. 104.000 Steine pro Sekunde
 - `newGame()`, `press()`, `step()`, `score`, `grid`, `cur`, `queue` und `state` sind per Skript in der Seite erreichbar, die Datei muss nicht geändert werden
