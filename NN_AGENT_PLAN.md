@@ -83,13 +83,37 @@ Nach jeder Änderung mit B2 neu messen.
 - [ ] 50 Simulator-Umgebungen füttern **ein** NN
 - [ ] Optional: viele getrennte Trainings, um Einstellungen zu vergleichen
 
-### B4 – Echtes Spiel · **L**
+### B4 – HTML-Spiele mit vielen Läufen gleichzeitig · **L**
 
-- [ ] Variante Browser: mehrere Headless-Browser (z. B. Playwright), Klick direkt an die Seite, Werte per JavaScript statt OCR
-- [ ] Variante Bildschirm: KeyFlow in einer eigenen VM, damit sich Agent und Nutzer nicht um die Maus streiten
+Idee (2026-12-22): Ein Spiel, das aus **einer einzelnen HTML-Datei** besteht, lädt KeyFlow direkt und startet es vielfach parallel. Das geht mit einer echten App wie der Steam-Version von Cookie Clicker nicht: Dort gibt es nur ein Fenster und eine Maus.
+
+**Ablauf für den Nutzer:** neuer Input-Node „HTML Game“ → Datei auswählen → Anzahl Läufe einstellen → trainieren. Ein Lauf ist als Vorschau sichtbar, die anderen laufen unsichtbar.
+
+Alle Läufe füttern **ein** NN. Anbindung über die Umgebungs-Schnittstelle aus B1.
+
+| Stufe | Zustand | Aktion | Belohnung | Tempo |
+|---|---|---|---|---|
+| 1 – Spiel mit Schnittstelle | Zahlen aus dem Spiel | direkter Funktionsaufruf | vom Spiel | am schnellsten, ohne Zeichnen |
+| 2 – beliebiges HTML-Spiel | JS-Ausdrücke des Nutzers, sonst Canvas-Pixel | simulierte Klicks und Tasten auf der Seite | JS-Ausdruck, z. B. `game.score` | langsamer |
+
+- [ ] Stufe 1: kleine Schnittstelle festlegen, z. B. `window.kfEnv = { reset(seed), step(action) }`, und ein eigenes Beispielspiel mitliefern
+- [ ] Mit 1 Lauf anfangen, dann 10, dann 50. Schritte pro Sekunde und RAM messen, die sinnvolle Zahl hängt vom Spiel ab
+- [ ] Jeder Lauf bekommt eigenen Speicher und eigenen Zufalls-Seed
+- [ ] Stufe 2: Spielzeit beschleunigen, indem Uhr und Timer der Seite gesteuert werden (`requestAnimationFrame`, `setTimeout`, `Date.now`, `performance.now`). Nicht jedes Spiel verträgt das
+- [ ] Neustart nach Game Over erkennen (`done`)
+- [ ] Sicherheit: fremde HTML-Dateien isoliert laden, ohne Internet und ohne Zugriff auf die KeyFlow-API
+- [ ] Technik klären: unsichtbare WebView2-Fenster in Tauri oder ein separater Headless-Browser
+
+**Done wenn:** Der Agent schlägt im Beispielspiel den Zufallsklicker (Messung wie B2), und 10 Läufe sammeln deutlich mehr Schritte pro Sekunde als einer.
+
+### B5 – Echte Apps und Spiele · **L**
+
+Zum Beispiel Cookie Clicker über Steam: nur ein Lauf pro Bildschirm, in Echtzeit.
+
+- [ ] Steuerung über Screenshot, OCR und Maus wie heute, KeyFlow in einer eigenen VM, damit sich Agent und Nutzer nicht um die Maus streiten
 - ⚠️ Ein im Simulator trainiertes Netz passt nur, wenn das echte Spiel **dieselben Zahlen** als Eingabe liefert, nicht Pixel
 
-### B5 – GPU · **L**, optional
+### B6 – GPU · **L**, optional
 
 - Die Engine rechnet mit `ndarray` nur auf der CPU
 - Lohnt sich erst fürs Pixel-Netz und erst nach echten Batches (B3). Für das Mini-Netz ist die CPU meist schneller
@@ -101,7 +125,7 @@ Nach jeder Änderung mit B2 neu messen.
 | Weg | Bewertung |
 |---|---|
 | 50 Umgebungen im Simulator | ✅ Bevorzugt, braucht weder Maus noch VM |
-| Mehrere Headless-Browser | ✅ Für Browser-Spiele |
+| HTML-Spiel mit vielen Läufen (B4) | ✅ Für Spiele aus einer HTML-Datei |
 | KeyFlow in je einer Windows-VM | 🟡 Ohne Code-Umbau möglich, aber wenige VMs pro Rechner (RAM, CPU) |
 | Background Desktop (Track A3) | 🟡 Viele Spiele reagieren nicht auf `PostMessage` |
 | Mehrere Agents in einer KeyFlow-Instanz | ❌ Aktuell nur ein Pipeline-Platz, geteilte Maus |
@@ -112,4 +136,5 @@ Nacheinander geht heute schon: Gewichte pro Agent in eine eigene Datei speichern
 ## 5. Offene Entscheidungen
 
 - [ ] B0 vorziehen (klein, unabhängig) oder zusammen mit Track B nach dem Release?
-- [ ] B4: Browser oder Bildschirm zuerst?
+- [x] Erst HTML-Spiele (B4), dann echte Apps (B5) (Idee vom 2026-12-22)
+- [ ] Welches HTML-Spiel wird das mitgelieferte Beispiel?

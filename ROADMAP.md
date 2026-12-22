@@ -114,7 +114,7 @@ Ziel: Alles, was im UI angeboten wird, funktioniert auch – außer Browser/Bild
 ### Track B – NN-Agent · **L**
 
 Code für alle Spec-Phasen ist da, aber nichts ist End-to-End verifiziert.
-Befunde und Etappen B0–B5: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md) (2026-12-22).
+Befunde und Etappen B0–B6: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md) (2026-12-22).
 
 - [ ] XOR-Template: konvergiert in < 1000 Epochen (Spec-Milestone Schritt 4/10)
 - [ ] Training-Loop gegen numerischen Gradient-Check absichern

@@ -117,6 +117,8 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 - [ ] `tray.ts` → Tauri Tray
 - [ ] `js-executor.ts` (Execute JavaScript lief in Node) → Ersatz: `rquickjs` oder `boa` (Entscheidung offen, siehe Abschnitt 5)
 - [ ] Beim Ersatz mit erledigen (siehe [`REVIEW.md`](REVIEW.md)): B6 `Execute JavaScript` wirklich ausführen, S2 Skripte ohne Zugriff auf Host, Dateien und Netzwerk, B9 Autostart über das Tauri-Plugin
+- [ ] B10: Makro-Verwaltung per Action wirklich ausführen (`trigger_macro_by_name`, `cancel_specific_macro`, `cancel_all_macros`, `cancel_other_macros`, `enable_disable_macro`), mit Schutz vor Endlos-Aufrufen
+- [ ] TODO #19: Trigger-Läufe im Verlauf protokollieren (Auslöser, Dauer, Fehler), nicht nur manuelle Starts
 - [ ] S1: Speicherfehler dem Nutzer sichtbar melden, Snapshots getrennt von den Makros ablegen
 - [ ] Persistenz: `localStorage` → JSON-Dateien in `%APPDATA%\KeyFlow\` (mit `schemaVersion`), Migration bestehender Daten
 - [ ] Electron-Abhängigkeiten aus `package.json` entfernen
@@ -140,10 +142,25 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 - [ ] `tauri build` → NSIS-Installer
 - [ ] Dateiverknüpfung `.keyflow` (Tauri-Bundle-Config) + Single-Instance-Plugin
 - [ ] Doppelklick auf `.keyflow` → **Import-Vorschau** (kein Direktimport)
+- [ ] TODO #20: Import-Vorschau zeigt, was das Makro darf (Skripte, Dateien löschen, Internet, Telegram), auch für verschachtelte Actions und mitgelieferte Makros
 - [ ] Nach Import: Datei in den Papierkorb – **per Setting abschaltbar**
 - [ ] Installer in der VM installieren, Testdatei doppelklicken, Ergebnis prüfen
 
 **Fertig wenn:** Installer gebaut, Doppelklick-Test dokumentiert im Gespräch.
+
+### Etappe 6 – Kleine Features
+
+Kommt zuletzt: Scheitert hier etwas, steht die Tauri-Version aus Etappe 5 trotzdem. Keine echten API-Keys oder Bot-Tokens in der VM, Tests laufen gegen einen nachgebauten lokalen Server.
+
+- [ ] TODO #7: Setup-Datei für einen frischen PC (alle Voraussetzungen, per Copy-Paste ausführbar)
+- [ ] TODO #12: Approval-Node, Makro wartet auf Bestätigen/Ablehnen, mit optionalem Timeout (Timeout = abgelehnt)
+- [ ] TODO #18: Ask-AI-Action für Ollama, Claude und ChatGPT, Antwort in eine Variable. API-Keys nicht im Makro, Export oder Log
+- [ ] TODO #10: Template, das die Ask-AI-Action nutzt
+- [ ] TODO #5: Telegram-Trigger in der Engine (`telegram_message`). Nur erlaubte Chat-IDs dürfen auslösen
+- [ ] Offene echte Tests (API-Key, Test-Bot) in `RUN_REPORT.md` als Aufgabe für den Nutzer auflisten
+- [ ] Installer aus Etappe 5 neu bauen
+
+**Fertig wenn:** Tests für jeden Punkt grün, Installer neu gebaut, Ausgabe im Gespräch.
 
 ## 4. Abschlussbericht `RUN_REPORT.md`
 
@@ -169,7 +186,7 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 ### Variante A – alles in einem Lauf
 
 ```text
-Follow GOAL.md in the repo on branch feat/tauri. Work through stages 1-5 in order, committing after each stage. The goal is met when you have printed in this conversation: (1) the final RUN_REPORT.md content showing a status for every stage 1-5, (2) the output of `cargo test` and the frontend test command from the final commit, and (3) `git status` showing a clean tree on feat/tauri. Never run actions on the GOAL.md block list, never push to main, never disable tests. A stage that cannot be completed is marked failed in RUN_REPORT.md with a reason instead of being retried forever. Or stop after 150 turns.
+Follow GOAL.md in the repo on branch feat/tauri. Work through stages 1-6 in order, committing after each stage. The goal is met when you have printed in this conversation: (1) the final RUN_REPORT.md content showing a status for every stage 1-6, (2) the output of `cargo test` and the frontend test command from the final commit, and (3) `git status` showing a clean tree on feat/tauri. Never run actions on the GOAL.md block list, never push to main, never disable tests. A stage that cannot be completed is marked failed in RUN_REPORT.md with a reason instead of being retried forever. Or stop after 150 turns.
 ```
 
 ### Variante B – eine Etappe pro Session (empfohlen bei Problemen)
@@ -177,5 +194,7 @@ Follow GOAL.md in the repo on branch feat/tauri. Work through stages 1-5 in orde
 ```text
 Follow GOAL.md stage <N> on branch feat/tauri. The goal is met when the stage's "Fertig wenn" check output is printed in this conversation and the stage is committed with a clean `git status`. Respect the block list, never push to main, never disable tests. Or stop after 40 turns.
 ```
+
+Für Etappe 2 und 3 das Limit höher setzen (z. B. 80 Turns), sie sind deutlich größer als die anderen.
 
 Variante B ist robuster: ein Fehler in Etappe 3 blockiert nicht den ganzen Lauf, und nach jeder Etappe kann ein VM-Snapshot gesetzt werden.
