@@ -1,7 +1,7 @@
 # KeyFlow – Projekt-Index
 
 > Bestandsaufnahme vom 2026-12-18. Ziel: Überblick, was vorhanden ist und was fehlt.
-> Weiterführende Planung: [`ROADMAP.md`](ROADMAP.md)
+> Weiterführende Planung: [`ROADMAP.md`](ROADMAP.md), NN-Agent: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md)
 
 ## 1. Was ist KeyFlow?
 

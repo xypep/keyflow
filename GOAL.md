@@ -22,6 +22,23 @@ claude -p "/goal <Bedingung aus Abschnitt 6>" --permission-mode auto --output-fo
 
 ## 1. VM-Voraussetzungen (vor dem Lauf, manuell)
 
+### VM-Konzept (Stand 2026-12-22)
+
+Claude Code arbeitet in einer eigenen Windows-VM auf dem Mini-PC (Linux-Host, 16 GB RAM). Die VM hat eigene Maus und eigenen Bildschirm: Claude kann Screenshots machen und klicken, ohne den Nutzer zu stören, und umgekehrt.
+
+- [ ] Hypervisor KVM/QEMU, Verwaltung z. B. mit `virt-manager`
+- [ ] Startwerte (Schätzung): 4–6 vCPUs, 8 GB RAM, 100 GB Disk. Den anderen Diensten auf dem Mini-PC muss genug RAM bleiben
+- [ ] Claude Code **in der angemeldeten Desktop-Sitzung** starten. Über SSH gestartet sieht es den Desktop nicht, Screenshots und Klicks scheitern dann
+- [ ] Zuschauen nur über die VM-Konsole (SPICE/VNC). Während des Laufs nicht hineinklicken
+- [ ] Feste Auflösung und 100 % Skalierung, damit Koordinaten stimmen
+- [ ] Absicherung, weil Claude hier ohne Rückfragen arbeitet:
+  - GitHub-Token nur für dieses Repo, `main` per Branch Protection schützen (falls im GitHub-Tarif verfügbar)
+  - keine privaten Konten, Passwörter oder freigegebenen Host-Ordner in der VM
+  - VM vom restlichen Heimnetz trennen, Internet reicht
+- [ ] **Entscheidung offen:** Tiny11 (sparsamer) oder die unten genannten Windows-Versionen. Bei Tiny11 vorher prüfen, ob WebView2 und Windows-OCR vorhanden sind, beides braucht KeyFlow
+
+### Checkliste
+
 - [ ] Windows 11 Enterprise **Evaluation** (90 Tage, offiziell) oder **IoT LTSC**
 - [ ] Git, Node LTS, Rust via `rustup` (Toolchain `stable-x86_64-pc-windows-msvc`)
 - [ ] Visual Studio Build Tools mit Workload **„Desktop development with C++“** (für Tauri + `msvc`)

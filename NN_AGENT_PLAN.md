@@ -1,0 +1,115 @@
+# KeyFlow – Plan für den NN-Agent (Track B)
+
+> Stand: 2026-12-22 · Ergänzt [`ROADMAP.md`](ROADMAP.md) (Track B) und [`NEURAL_NETWORK_AGENT_SPEC.md`](NEURAL_NETWORK_AGENT_SPEC.md)
+> Status: **Planung.** Track B bleibt eingefroren, bis der Core released ist (Entscheidung 2026-12-18). Dieser Plan ist nicht Teil von [`GOAL.md`](GOAL.md).
+> Die Befunde stammen aus dem Lesen des Codes. Nichts davon wurde ausgeführt oder gemessen, Code-Skizzen sind nicht kompiliert.
+
+## 1. Einordnung
+
+- Der Agents-Tab ist echtes Machine Learning: eigene NN-Engine in Rust, Reinforcement Learning (DQN), kein LLM
+- **NN** = nur das Netz (Beispiel: XOR-Template). **Agent** = NN + Screenshot + Maus/Tastatur + Belohnung (Beispiel: Cookie Clicker)
+- Ziel von Track B: **nachweisen, dass ein Agent wirklich lernt**, also messbar besser ist als ein Zufallsklicker
+
+## 2. Befunde im Code
+
+Pfade relativ zu `rust-engine/src/`.
+
+| # | Befund | Stelle | Folge |
+|---|---|---|---|
+| 1 | OCR-Fehler zählt als `0.0` | `nn_engine/training.rs`, `run_single_step` | Bei 5.000 Cookies erst −5.000, danach +5.000 Belohnung |
+| 2 | Zahlen-Parser klebt alle Ziffern zusammen | `nn_engine/screen.rs`, `ocr_read_number` | `5,000 cookies, 12.3 per second` → `500012.3`, gilt als erfolgreich gelesen |
+| 3 | `million` usw. wird nicht erkannt | `nn_engine/screen.rs`, `ocr_read_number` | Wert fällt von 999.999 auf 1 |
+| 4 | `start_agent` prüft nicht, ob schon ein Training läuft | `main.rs` | Zwei Threads arbeiten am selben Netz und klicken beide (UI-Schutz nicht geprüft) |
+| 5 | Kein Target Network | `nn_engine/training.rs`, `train_step` | DQN kann instabil werden |
+| 6 | Epsilon sinkt nur alle 100 Schritte | `nn_engine/training.rs`, `run_agent_loop` | Cookie-Clicker-Template: rund 46.000 Schritte bis 0.1, also mindestens knapp 2 Stunden |
+| 7 | Batch wird einzeln nacheinander gerechnet | `nn_engine/training.rs`, `train_step` | Langsam, eine GPU wäre kaum ausgelastet |
+| 8 | OCR startet pro Aufruf ein PowerShell-Skript | `windows/ocr.rs` | Bremst jeden Schritt |
+
+## 3. Etappen
+
+### B0 – Belohnung reparieren · **S**
+
+- [ ] OCR-Fehler: Schritt verwerfen und `reward_computer.reset()` aufrufen, statt `0.0` einzusetzen
+- [ ] `RewardComputer::compute` gibt `Option<f32>` zurück. Bei `None` (kein Vergleichswert) nichts in den Replay Buffer legen
+- [ ] Parser liest nur die **erste** Zahl
+- [ ] Regel für `million`, `billion` usw.
+- [ ] `start_agent` lehnt ab, wenn schon ein Training läuft
+- [ ] Unit-Tests für Parser und `compute`
+- Große Sprünge **nicht** pauschal wegfiltern: Beim Upgrade-Kauf sinkt der Zähler wirklich
+
+```rust
+// training.rs
+let reward_value = match &pipeline.ocr_config {
+    Some(oc) => match screen::ocr_read_number(oc.x, oc.y, oc.width, oc.height) {
+        Ok(value) => value,
+        Err(e) => {
+            // Sonst bekommt die nächste Aktion die Belohnung für zwei Schritte
+            pipeline.reward_computer.reset();
+            return Err(e);
+        }
+    },
+    None => 0.0,
+};
+```
+
+**Done wenn:** Tests grün, ein OCR-Fehler erzeugt keinen Eintrag im Replay Buffer.
+
+### B1 – Mini-Simulator · **M**
+
+Cookie Clicker als kleine Rust-Logik, ohne Screenshots, OCR und Wartezeit.
+
+- [ ] Gemeinsame Schnittstelle für Umgebungen, z. B. `reset() -> State` und `step(action) -> (State, reward, done)`. Der echte Bildschirm wird später eine weitere Umsetzung davon
+- [ ] Zustand als etwa 5 Zahlen (Cookies, Cookies pro Sekunde, Upgrade-Preise) statt 7.056 Pixel
+- [ ] Kleines Netz statt der rund 3,7 Mio. Gewichte des Pixel-Templates
+- [ ] Fester Zufalls-Seed, damit Läufe wiederholbar sind
+
+**Done wenn:** Ein Training läuft komplett ohne Maus und Bildschirm.
+
+### B2 – Lernnachweis · **S**
+
+- [ ] Zufallsklicker als Baseline
+- [ ] Agent und Baseline je 5 Läufe mit verschiedenen Seeds, gleiche Schrittzahl
+- [ ] Mittelwert und Streuung ausgeben
+
+**Done wenn:** Der Agent schlägt den Zufallsklicker in allen 5 Läufen deutlich. Falls nicht: erst die Ursache finden, nicht weiter ausbauen.
+
+### B3 – Besser und schneller lernen · **M**
+
+Nach jeder Änderung mit B2 neu messen.
+
+- [ ] Target Network
+- [ ] Echte Batches statt Einzelbeispielen
+- [ ] Epsilon-Abfall pro Schritt konfigurierbar
+- [ ] 50 Simulator-Umgebungen füttern **ein** NN
+- [ ] Optional: viele getrennte Trainings, um Einstellungen zu vergleichen
+
+### B4 – Echtes Spiel · **L**
+
+- [ ] Variante Browser: mehrere Headless-Browser (z. B. Playwright), Klick direkt an die Seite, Werte per JavaScript statt OCR
+- [ ] Variante Bildschirm: KeyFlow in einer eigenen VM, damit sich Agent und Nutzer nicht um die Maus streiten
+- ⚠️ Ein im Simulator trainiertes Netz passt nur, wenn das echte Spiel **dieselben Zahlen** als Eingabe liefert, nicht Pixel
+
+### B5 – GPU · **L**, optional
+
+- Die Engine rechnet mit `ndarray` nur auf der CPU
+- Lohnt sich erst fürs Pixel-Netz und erst nach echten Batches (B3). Für das Mini-Netz ist die CPU meist schneller
+- [ ] In KeyFlow: `burn` (steht schon in der Spec)
+- [ ] Zum Experimentieren und Lernen: PyTorch, Gewichte danach exportieren
+
+## 4. Mehrere Agents gleichzeitig
+
+| Weg | Bewertung |
+|---|---|
+| 50 Umgebungen im Simulator | ✅ Bevorzugt, braucht weder Maus noch VM |
+| Mehrere Headless-Browser | ✅ Für Browser-Spiele |
+| KeyFlow in je einer Windows-VM | 🟡 Ohne Code-Umbau möglich, aber wenige VMs pro Rechner (RAM, CPU) |
+| Background Desktop (Track A3) | 🟡 Viele Spiele reagieren nicht auf `PostMessage` |
+| Mehrere Agents in einer KeyFlow-Instanz | ❌ Aktuell nur ein Pipeline-Platz, geteilte Maus |
+| Firecracker | ❌ Kein Windows-Gast, kein Bildschirm |
+
+Nacheinander geht heute schon: Gewichte pro Agent in eine eigene Datei speichern und bei gleichem Netzaufbau wieder laden.
+
+## 5. Offene Entscheidungen
+
+- [ ] B0 vorziehen (klein, unabhängig) oder zusammen mit Track B nach dem Release?
+- [ ] B4: Browser oder Bildschirm zuerst?
