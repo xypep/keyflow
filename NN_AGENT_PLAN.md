@@ -1,7 +1,7 @@
 # KeyFlow – Plan für den NN-Agent (Track B)
 
 > Stand: 2026-12-22 · Ergänzt [`ROADMAP.md`](ROADMAP.md) (Track B) und [`NEURAL_NETWORK_AGENT_SPEC.md`](NEURAL_NETWORK_AGENT_SPEC.md)
-> Status: **Planung.** Track B bleibt eingefroren, bis der Core released ist (Entscheidung 2026-12-18). Dieser Plan ist nicht Teil von [`GOAL.md`](GOAL.md).
+> Status: **Planung.** Track B startet als eigener zweiter Lauf, sobald der Lauf aus [`GOAL.md`](GOAL.md) fertig ist, direkt auf der Tauri-Version (2026-12-22, vorher: eingefroren bis zum Core-Release). Er ist nicht Teil von `GOAL.md`.
 > Die Befunde stammen aus dem Lesen des Codes. Nichts davon wurde ausgeführt oder gemessen, Code-Skizzen sind nicht kompiliert.
 
 ## 1. Einordnung
@@ -96,7 +96,7 @@ Alle Läufe füttern **ein** NN. Anbindung über die Umgebungs-Schnittstelle aus
 | 1 – Spiel mit Schnittstelle | Zahlen aus dem Spiel | direkter Funktionsaufruf | vom Spiel | am schnellsten, ohne Zeichnen |
 | 2 – beliebiges HTML-Spiel | JS-Ausdrücke des Nutzers, sonst Canvas-Pixel | simulierte Klicks und Tasten auf der Seite | JS-Ausdruck, z. B. `game.score` | langsamer |
 
-- [ ] Stufe 1: kleine Schnittstelle festlegen, z. B. `window.kfEnv = { reset(seed), step(action) }`, und ein eigenes Beispielspiel mitliefern
+- [ ] Stufe 1: kleine Schnittstelle festlegen, z. B. `window.kfEnv = { reset(seed), step(action) }`, für „Steinschlag“ setzt KeyFlow sie von außen auf
 - [ ] Mit 1 Lauf anfangen, dann 10, dann 50. Schritte pro Sekunde und RAM messen, die sinnvolle Zahl hängt vom Spiel ab
 - [ ] Jeder Lauf bekommt eigenen Speicher und eigenen Zufalls-Seed
 - [ ] Stufe 2: Spielzeit beschleunigen, indem Uhr und Timer der Seite gesteuert werden (`requestAnimationFrame`, `setTimeout`, `Date.now`, `performance.now`). Nicht jedes Spiel verträgt das
@@ -105,6 +105,24 @@ Alle Läufe füttern **ein** NN. Anbindung über die Umgebungs-Schnittstelle aus
 - [ ] Technik klären: unsichtbare WebView2-Fenster in Tauri oder ein separater Headless-Browser
 
 **Done wenn:** Der Agent schlägt im Beispielspiel den Zufallsklicker (Messung wie B2), und 10 Läufe sammeln deutlich mehr Schritte pro Sekunde als einer.
+
+#### Beispielspiel: „Steinschlag“
+
+Eigenes Spiel des Nutzers (Tetris-Art, eine HTML-Datei). Trainiert wird **nur der Modus „Klassisch“**, nicht „Sand“. Die Datei liegt noch nicht im Repo.
+
+- Messung 2026-12-22, ohne Grafik, zufällige Züge, ohne NN, ein Prozess: rund 4.450 Spiele bzw. 104.000 Steine pro Sekunde
+- `newGame()`, `press()`, `step()`, `score`, `grid`, `cur`, `queue` und `state` sind per Skript in der Seite erreichbar, die Datei muss nicht geändert werden
+- [ ] Auto-Pause umgehen: Das Spiel pausiert bei `blur` und `visibilitychange`, unsichtbare Läufe blieben sonst stehen
+- [ ] Eigene Zeichenschleife bei unsichtbaren Läufen anhalten, Ton aus, Modus fest auf `classic`
+- [ ] Aktion = Endposition + Drehung des Steins statt einzelner Tasten
+- [ ] Zwischenbelohnungen (wenig Löcher, flacher Stapel): Zufälliges Spielen schafft nur etwa alle 30 Spiele eine Reihe
+- [ ] Rekord und Einstellungen des Nutzers nicht überschreiben (eigener `localStorage` pro Lauf)
+
+#### Zuschauen
+
+- [ ] **Live:** Während des Trainings ist ein Lauf mit Grafik und in normaler Geschwindigkeit sichtbar, die anderen trainieren im Hintergrund weiter
+- [ ] **Abspielen:** Knopf „Watch“ lädt gespeicherte Gewichte und spielt ein Spiel ohne Zufallszüge und ohne weiteres Training. Tempo 1×, 2×, 5×, Pause
+- [ ] **Fortschritt vergleichen:** automatisch Zwischenstände speichern (z. B. nach 0, 1.000, 10.000 Spielen) und einzeln abspielen
 
 ### B5 – Echte Apps und Spiele · **L**
 
@@ -135,6 +153,6 @@ Nacheinander geht heute schon: Gewichte pro Agent in eine eigene Datei speichern
 
 ## 5. Offene Entscheidungen
 
-- [ ] B0 vorziehen (klein, unabhängig) oder zusammen mit Track B nach dem Release?
+- [x] B0 kommt mit dem zweiten Lauf, nicht vorher (2026-12-22)
 - [x] Erst HTML-Spiele (B4), dann echte Apps (B5) (Idee vom 2026-12-22)
-- [ ] Welches HTML-Spiel wird das mitgelieferte Beispiel?
+- [x] Beispielspiel: „Steinschlag“, nur Modus „Klassisch“ (2026-12-22)

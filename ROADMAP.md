@@ -125,7 +125,7 @@ Befunde und Etappen B0–B6: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md) (2026-12-22)
 
 **Entscheidungspunkt:** Track B ist im Grunde ein eigenes Produkt. Optionen:
 1. Weiterführen als Alleinstellungsmerkmal
-2. Einfrieren (hinter Feature-Flag) bis der Core released ist ← **✅ entschieden (2026-12-18)**
+2. Einfrieren (hinter Feature-Flag) bis der Core released ist ← entschieden 2026-12-18, **am 2026-12-22 geändert:** Track B startet als zweiter Lauf direkt nach dem `/goal`-Lauf
 3. In eigenes Repo auslagern
 
 ### Phase 7 – Release · **M**
