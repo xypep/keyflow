@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { theme } from '../../styles/theme'
 
 interface PromptRequest {
+  prompt_id: number
   type: string
   title: string
   message: string
@@ -12,10 +13,12 @@ interface PromptRequest {
 /**
  * PromptDialog listens for prompt_request engine events (forwarded from Electron main)
  * and shows a modal input dialog. When the user submits or cancels, it calls
- * engine:call('prompt_response', { value, cancelled }) to unblock the Rust executor.
+ * engine:call('prompt_response', ...) to unblock the Rust executor. Macros run at
+ * the same time, so further requests wait in a queue.
  */
 export function PromptDialog() {
-  const [request, setRequest] = useState<PromptRequest | null>(null)
+  const [requests, setRequests] = useState<PromptRequest[]>([])
+  const request = requests[0] ?? null
   const [value, setValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -24,14 +27,22 @@ export function PromptDialog() {
 
     const unsubscribe = window.keyflow.engine.onEvent((event, data) => {
       if (event === 'prompt_request') {
-        const d = data as PromptRequest
-        setRequest(d)
-        setValue(d.defaultValue || '')
+        setRequests((all) => [...all, data as PromptRequest])
+      } else if (event === 'prompt_closed') {
+        // The macro was stopped
+        const { prompt_id } = data as PromptRequest
+        setRequests((all) => all.filter((r) => r.prompt_id !== prompt_id))
+      } else if (event === 'engine_exited') {
+        setRequests([])
       }
     })
 
     return unsubscribe
   }, [])
+
+  useEffect(() => {
+    setValue(request?.defaultValue || '')
+  }, [request])
 
   // Auto-focus input when dialog opens
   useEffect(() => {
@@ -41,18 +52,13 @@ export function PromptDialog() {
     }
   }, [request])
 
-  const submit = useCallback(() => {
+  const answer = useCallback((value: string, cancelled: boolean) => {
     if (!request) return
-    window.keyflow?.engine.call('prompt_response', { value, cancelled: false })
-    setRequest(null)
-    setValue('')
-  }, [request, value])
-
-  const cancel = useCallback(() => {
-    window.keyflow?.engine.call('prompt_response', { value: '', cancelled: true })
-    setRequest(null)
-    setValue('')
-  }, [])
+    window.keyflow?.engine.call('prompt_response', { prompt_id: request.prompt_id, value, cancelled })
+    setRequests((all) => all.filter((r) => r !== request))
+  }, [request])
+  const submit = () => answer(value, false)
+  const cancel = () => answer('', true)
 
   if (!request) return null
 

@@ -1,4 +1,5 @@
 use super::screen_capture::{ScreenRegion, capture_screen, save_as_bmp};
+use crate::process::CommandRunner;
 use std::process::Command;
 
 /// Perform OCR on a screen region using Windows OCR API via PowerShell.
@@ -64,7 +65,7 @@ Write-Output $result.Text
             "-Command",
             &ps_script,
         ])
-        .output()
+        .output_cancellable()
         .map_err(|e| format!("Failed to run OCR PowerShell: {}", e))?;
 
     // Clean up temp file

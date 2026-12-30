@@ -1,3 +1,5 @@
+use super::bindings::{impl_binding, SharedBindings};
+use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,8 +30,10 @@ pub struct TimerEvent {
     pub trigger_id: String,
 }
 
+impl_binding!(TimerBinding);
+
 pub struct TimerListener {
-    bindings: Vec<TimerBinding>,
+    bindings: SharedBindings<TimerBinding>,
     thread_handle: Option<thread::JoinHandle<()>>,
     running: Arc<AtomicBool>,
 }
@@ -37,35 +41,31 @@ pub struct TimerListener {
 impl TimerListener {
     pub fn new() -> Self {
         Self {
-            bindings: Vec::new(),
+            bindings: SharedBindings::new(),
             thread_handle: None,
             running: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    pub fn add_binding(&mut self, binding: TimerBinding) {
-        self.bindings.push(binding);
-    }
-
-    pub fn remove_bindings_for_macro(&mut self, macro_id: &str) {
-        self.bindings.retain(|b| b.macro_id != macro_id);
+    pub fn bindings(&self) -> &SharedBindings<TimerBinding> {
+        &self.bindings
     }
 
     pub fn start(&mut self, event_sender: Sender<TimerEvent>) {
-        if self.running.load(Ordering::SeqCst) {
+        self.start_with(event_sender, Duration::from_millis(500));
+    }
+
+    fn start_with(&mut self, event_sender: Sender<TimerEvent>, tick: Duration) {
+        if self.running.swap(true, Ordering::SeqCst) {
             return;
         }
-        self.running.store(true, Ordering::SeqCst);
 
         let bindings = self.bindings.clone();
         let running = self.running.clone();
-
-        let handle = thread::spawn(move || {
-            timer_loop(bindings, event_sender, running);
-        });
-
-        self.thread_handle = Some(handle);
-        eprintln!("[Triggers] Timer listener started ({} bindings)", self.bindings.len());
+        self.thread_handle = Some(thread::spawn(move || {
+            timer_loop(bindings, event_sender, running, tick);
+        }));
+        eprintln!("[Triggers] Timer listener started");
     }
 
     pub fn stop(&mut self) {
@@ -88,79 +88,166 @@ fn parse_time(time_str: &str) -> Option<(u32, u32)> {
     None
 }
 
-/// Get current local time as (day_of_week 0=Sun, hour, minute)
-fn current_local_time() -> (u8, u32, u32) {
+/// Local wall clock, to the minute. day_of_week: 0 = Sunday
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LocalTime {
+    year: u16,
+    month: u16,
+    day: u16,
+    day_of_week: u8,
+    hour: u32,
+    minute: u32,
+}
+
+fn current_local_time() -> LocalTime {
     #[cfg(windows)]
     {
         use std::mem::MaybeUninit;
         let mut st = MaybeUninit::<winapi::um::minwinbase::SYSTEMTIME>::uninit();
         unsafe { winapi::um::sysinfoapi::GetLocalTime(st.as_mut_ptr()); }
         let st = unsafe { st.assume_init() };
-        (st.wDayOfWeek as u8, st.wHour as u32, st.wMinute as u32)
+        LocalTime {
+            year: st.wYear,
+            month: st.wMonth,
+            day: st.wDay,
+            day_of_week: st.wDayOfWeek as u8,
+            hour: st.wHour as u32,
+            minute: st.wMinute as u32,
+        }
     }
     #[cfg(not(windows))]
     {
-        (0, 0, 0) // fallback
+        LocalTime { year: 0, month: 0, day: 0, day_of_week: 0, hour: 0, minute: 0 } // fallback
     }
 }
 
+/// What the timer thread remembers about one binding.
+struct TimerState {
+    last_fired: Instant,
+    fired_once: bool,
+    /// Minute of the last scheduled start, so it fires only once in it
+    last_schedule: Option<LocalTime>,
+}
+
 fn timer_loop(
-    bindings: Vec<TimerBinding>,
+    bindings: SharedBindings<TimerBinding>,
     event_sender: Sender<TimerEvent>,
     running: Arc<AtomicBool>,
+    tick: Duration,
 ) {
-    // Track state per binding
-    let mut last_fired_instant: Vec<Instant> = vec![Instant::now(); bindings.len()];
-    let mut fired_once: Vec<bool> = vec![false; bindings.len()];
-    // For schedule mode: track the last date string we fired on to avoid double-fire
-    let mut last_fired_date: Vec<String> = vec![String::new(); bindings.len()];
+    let mut states: HashMap<u64, TimerState> = HashMap::new();
 
     while running.load(Ordering::SeqCst) {
-        let now = Instant::now();
+        let entries = bindings.snapshot();
+        states.retain(|key, _| entries.iter().any(|e| e.key == *key));
+        let now = current_local_time();
 
-        for (i, binding) in bindings.iter().enumerate() {
-            match &binding.mode {
-                TimerMode::Interval { interval_ms, repeat } => {
-                    if !repeat && fired_once[i] {
-                        continue;
-                    }
-                    let elapsed = now.duration_since(last_fired_instant[i]);
-                    if elapsed >= Duration::from_millis(*interval_ms) {
-                        eprintln!("[Triggers] Timer fired: macro={} interval={}ms", binding.macro_id, interval_ms);
-                        let _ = event_sender.send(TimerEvent {
-                            macro_id: binding.macro_id.clone(),
-                            trigger_id: binding.trigger_id.clone(),
-                        });
-                        last_fired_instant[i] = now;
-                        fired_once[i] = true;
-                    }
-                }
-                TimerMode::Schedule { time, days } => {
-                    if let Some((target_h, target_m)) = parse_time(time) {
-                        let (dow, cur_h, cur_m) = current_local_time();
-                        if days.contains(&dow) && cur_h == target_h && cur_m == target_m {
-                            // Build a date key to avoid firing multiple times in the same minute
-                            let date_key = format!("{}-{}-{}", dow, cur_h, cur_m);
-                            if last_fired_date[i] != date_key {
-                                eprintln!("[Triggers] Schedule fired: macro={} time={} dow={}", binding.macro_id, time, dow);
-                                let _ = event_sender.send(TimerEvent {
-                                    macro_id: binding.macro_id.clone(),
-                                    trigger_id: binding.trigger_id.clone(),
-                                });
-                                last_fired_date[i] = date_key;
-                            }
-                        }
-                    }
-                }
+        for entry in entries {
+            let state = states.entry(entry.key).or_insert(TimerState {
+                last_fired: entry.added,
+                fired_once: false,
+                last_schedule: None,
+            });
+            let binding = entry.binding;
+            if is_due(&binding.mode, state, now) {
+                eprintln!("[Triggers] Timer fired: macro={}", binding.macro_id);
+                let _ = event_sender.send(TimerEvent {
+                    macro_id: binding.macro_id,
+                    trigger_id: binding.trigger_id,
+                });
             }
         }
 
-        thread::sleep(Duration::from_millis(500));
+        thread::sleep(tick);
+    }
+}
+
+/// Decide whether a timer fires now, and remember it if so.
+fn is_due(mode: &TimerMode, state: &mut TimerState, now: LocalTime) -> bool {
+    match mode {
+        TimerMode::Interval { interval_ms, repeat } => {
+            let due = (*repeat || !state.fired_once)
+                && state.last_fired.elapsed() >= Duration::from_millis(*interval_ms);
+            if due {
+                state.last_fired = Instant::now();
+                state.fired_once = true;
+            }
+            due
+        }
+        TimerMode::Schedule { time, days } => {
+            let due = parse_time(time) == Some((now.hour, now.minute))
+                && days.contains(&now.day_of_week)
+                && state.last_schedule != Some(now);
+            if due {
+                state.last_schedule = Some(now);
+            }
+            due
+        }
     }
 }
 
 impl Drop for TimerListener {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    fn interval(macro_id: &str, interval_ms: u64, repeat: bool) -> TimerBinding {
+        TimerBinding {
+            macro_id: macro_id.into(),
+            trigger_id: "t".into(),
+            mode: TimerMode::Interval { interval_ms, repeat },
+        }
+    }
+
+    #[test]
+    fn binding_added_after_start_fires_until_removed() {
+        let (tx, rx) = mpsc::channel();
+        let mut listener = TimerListener::new();
+        listener.start_with(tx, Duration::from_millis(5));
+        listener.bindings().add(interval("m", 20, true));
+        for _ in 0..3 {
+            assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap().macro_id, "m");
+        }
+        listener.bindings().remove("m", None);
+        thread::sleep(Duration::from_millis(50));
+        while rx.try_recv().is_ok() {}
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn single_timer_fires_once_and_again_after_a_change() {
+        let (tx, rx) = mpsc::channel();
+        let mut listener = TimerListener::new();
+        listener.start_with(tx, Duration::from_millis(5));
+        for _ in 0..2 {
+            listener.bindings().add(interval("m", 10, false));
+            assert!(rx.recv_timeout(Duration::from_secs(10)).is_ok());
+            assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        }
+    }
+
+    #[test]
+    fn schedule_fires_once_per_day() {
+        let mode = TimerMode::Schedule { time: "09:05".into(), days: vec![1, 2] };
+        let mut state = TimerState { last_fired: Instant::now(), fired_once: false, last_schedule: None };
+        let monday = LocalTime { year: 2026, month: 6, day: 1, day_of_week: 1, hour: 9, minute: 5 };
+        assert!(!is_due(&mode, &mut state, LocalTime { minute: 4, ..monday }));
+        assert!(is_due(&mode, &mut state, monday));
+        assert!(!is_due(&mode, &mut state, monday));
+        assert!(is_due(&mode, &mut state, LocalTime { day: 8, ..monday }), "same weekday, next week");
+        assert!(!is_due(&mode, &mut state, LocalTime { day: 3, day_of_week: 3, ..monday }));
+    }
+
+    #[test]
+    fn times() {
+        assert_eq!(parse_time("9:05"), Some((9, 5)));
+        assert_eq!(parse_time("24:00"), None);
+        assert_eq!(parse_time("abc"), None);
     }
 }

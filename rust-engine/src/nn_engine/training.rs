@@ -1,3 +1,4 @@
+use crate::cancel;
 use crate::nn_engine::layers::Layer;
 use crate::nn_engine::optimizer::Optimizer;
 use crate::nn_engine::policy::Policy;
@@ -12,7 +13,6 @@ use ndarray::Array1;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::thread;
 use std::time::Duration;
 
 /// The compiled, runnable training pipeline
@@ -128,9 +128,9 @@ pub fn run_agent_loop(
         };
 
         // Check if this is offline training (ManualInput)
-        if pipeline.manual_input.is_some() {
-            run_offline_training(pipeline, &agent_state, &mut *writer);
+        if let Some(manual) = pipeline.manual_input.clone() {
             drop(pipeline_guard);
+            run_offline_training(&manual, &agent_state, &mut *writer);
             break;
         }
 
@@ -154,10 +154,12 @@ pub fn run_agent_loop(
                     pipeline.policy.decay_epsilon();
                 }
             }
+            // Stopped in the middle of a step, the loop ends above
+            Err(_) if cancel::is_cancelled() => {}
             Err(e) => {
                 emit_error(&mut *writer, &e);
                 // Don't break on transient errors (e.g. OCR failed once)
-                thread::sleep(Duration::from_millis(500));
+                let _ = cancel::sleep(Duration::from_millis(500));
             }
         }
 
@@ -166,7 +168,7 @@ pub fn run_agent_loop(
         // Action cooldown
         let cooldown = agent_state.pipeline.lock().unwrap()
             .as_ref().map(|p| p.action_cooldown_ms).unwrap_or(100);
-        thread::sleep(Duration::from_millis(cooldown));
+        let _ = cancel::sleep(Duration::from_millis(cooldown));
     }
 
     emit_status(&mut *writer, "stopped", "Agent loop stopped");
@@ -197,7 +199,7 @@ fn run_single_step(pipeline: &mut TrainingPipeline) -> Result<(f32, f32, usize),
     pipeline.action_space.execute(action_idx)?;
 
     // Brief pause to let the game state update
-    thread::sleep(Duration::from_millis(50));
+    cancel::sleep(Duration::from_millis(50))?;
 
     // 5. Observe new state
     let next_state_vec = match &pipeline.screen_config {
@@ -237,11 +239,10 @@ fn run_single_step(pipeline: &mut TrainingPipeline) -> Result<(f32, f32, usize),
 
 /// Run offline training (ManualInput — e.g., XOR)
 fn run_offline_training(
-    pipeline: &mut TrainingPipeline,
+    manual: &ManualInputConfig,
     agent_state: &Arc<AgentState>,
     writer: &mut dyn Write,
 ) {
-    let manual = pipeline.manual_input.clone().unwrap();
     let samples = &manual.samples;
     let labels = &manual.labels;
 
@@ -261,6 +262,10 @@ fn run_offline_training(
         if !agent_state.running.load(Ordering::Relaxed) {
             break;
         }
+
+        // Not locked while paused or sleeping, others save and load the weights
+        let mut pipeline_guard = agent_state.pipeline.lock().unwrap();
+        let Some(pipeline) = pipeline_guard.as_mut() else { break };
 
         let mut epoch_loss = 0.0f32;
         let mut correct = 0usize;
@@ -291,6 +296,7 @@ fn run_offline_training(
 
         // Optimizer step (once per epoch, gradients accumulated)
         pipeline.optimizer.step(&mut pipeline.layers);
+        drop(pipeline_guard);
 
         epoch += 1;
         epoch_loss /= samples.len() as f32;
@@ -302,9 +308,10 @@ fn run_offline_training(
         metrics.cumulative_reward = metrics.reward;
 
         emit_metrics(writer, &metrics);
+        drop(metrics);
 
         // Small delay to not spam
-        thread::sleep(Duration::from_millis(10));
+        let _ = cancel::sleep(Duration::from_millis(10));
     }
 
     emit_status(writer, "finished", &format!("Offline training completed after {} epochs", epoch));

@@ -1,3 +1,4 @@
+use crate::process::{ps_escape, CommandRunner};
 use std::process::Command;
 
 /// Click a UI element (button, checkbox, etc.) by name using PowerShell + UI Automation.
@@ -13,6 +14,8 @@ pub fn click_ui_element(
     // Use PowerShell with UIAutomationClient COM to find and invoke the element
     let ps_script = format!(
         r#"
+$appName = '{app_name}'
+$elementName = '{element_name}'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
@@ -22,9 +25,9 @@ $automation = [System.Windows.Automation.AutomationElement]
 $root = $automation::RootElement
 $targetWindow = $null
 
-if ("{app_name}" -ne "") {{
+if ("$appName" -ne "") {{
     $condition = New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::NameProperty, "{app_name}"
+        [System.Windows.Automation.AutomationElement]::NameProperty, "$appName"
     )
     $targetWindow = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)
     if ($targetWindow -eq $null) {{
@@ -32,7 +35,7 @@ if ("{app_name}" -ne "") {{
         $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children,
             [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($w in $windows) {{
-            if ($w.Current.Name -like "*{app_name}*") {{
+            if ($w.Current.Name -like "*$appName*") {{
                 $targetWindow = $w
                 break
             }}
@@ -56,7 +59,7 @@ if ($targetWindow -eq $null) {{
 
 # Find the element by name
 $nameCondition = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::NameProperty, "{element_name}"
+    [System.Windows.Automation.AutomationElement]::NameProperty, "$elementName"
 )
 
 $element = $targetWindow.FindFirst(
@@ -65,7 +68,7 @@ $element = $targetWindow.FindFirst(
 )
 
 if ($element -eq $null) {{
-    Write-Error "Element '{element_name}' not found"
+    Write-Error "Element '$elementName' not found"
     exit 1
 }}
 
@@ -73,21 +76,21 @@ if ($element -eq $null) {{
 $invokePattern = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern) -as [System.Windows.Automation.InvokePattern]
 if ($invokePattern -ne $null) {{
     $invokePattern.Invoke()
-    Write-Output "Invoked element '{element_name}'"
+    Write-Output "Invoked element '$elementName'"
 }} else {{
     # Fallback: try Toggle pattern (for checkboxes)
     $togglePattern = $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern) -as [System.Windows.Automation.TogglePattern]
     if ($togglePattern -ne $null) {{
         $togglePattern.Toggle()
-        Write-Output "Toggled element '{element_name}'"
+        Write-Output "Toggled element '$elementName'"
     }} else {{
-        Write-Error "Element '{element_name}' does not support Invoke or Toggle pattern"
+        Write-Error "Element '$elementName' does not support Invoke or Toggle pattern"
         exit 1
     }}
 }}
 "#,
-        app_name = app_name.replace('"', r#"\""#),
-        element_name = element_name.replace('"', r#"\""#),
+        app_name = ps_escape(app_name),
+        element_name = ps_escape(element_name),
     );
 
     let output = Command::new("powershell.exe")
@@ -98,7 +101,7 @@ if ($invokePattern -ne $null) {{
             "-Command",
             &ps_script,
         ])
-        .output()
+        .output_cancellable()
         .map_err(|e| format!("UI Automation PowerShell failed: {}", e))?;
 
     if !output.status.success() {
@@ -127,12 +130,13 @@ pub fn select_menu_item(
     // Build a PowerShell array of menu item names
     let items_array = parts
         .iter()
-        .map(|p| format!("\"{}\"", p.replace('"', r#"\""#)))
+        .map(|p| format!("'{}'", ps_escape(p)))
         .collect::<Vec<_>>()
         .join(",");
 
     let ps_script = format!(
         r#"
+$appName = '{app_name}'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
@@ -141,11 +145,11 @@ $root = $automation::RootElement
 
 # Find target window
 $targetWindow = $null
-if ("{app_name}" -ne "") {{
+if ("$appName" -ne "") {{
     $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children,
         [System.Windows.Automation.Condition]::TrueCondition)
     foreach ($w in $windows) {{
-        if ($w.Current.Name -like "*{app_name}*") {{
+        if ($w.Current.Name -like "*$appName*") {{
             $targetWindow = $w
             break
         }}
@@ -153,7 +157,7 @@ if ("{app_name}" -ne "") {{
 }}
 
 if ($targetWindow -eq $null) {{
-    Write-Error "Window '{app_name}' not found"
+    Write-Error "Window '$appName' not found"
     exit 1
 }}
 
@@ -198,11 +202,11 @@ foreach ($itemName in $menuItems) {{
     }}
 }}
 
-Write-Output "Selected menu: {menu_path}"
+Write-Output 'Selected menu: {menu_path}'
 "#,
-        app_name = app_name.replace('"', r#"\""#),
+        app_name = ps_escape(app_name),
         items_array = items_array,
-        menu_path = menu_path.replace('"', r#"\""#),
+        menu_path = ps_escape(menu_path),
     );
 
     let output = Command::new("powershell.exe")
@@ -213,7 +217,7 @@ Write-Output "Selected menu: {menu_path}"
             "-Command",
             &ps_script,
         ])
-        .output()
+        .output_cancellable()
         .map_err(|e| format!("Menu selection PowerShell failed: {}", e))?;
 
     if !output.status.success() {

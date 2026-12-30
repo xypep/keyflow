@@ -37,6 +37,11 @@ winapi = { version = "0.3", features = [
     "objbase",
     "ntdef",
     "winerror",
+    "jobapi2",
+    "processenv",
+    "shellapi",
+    "stringapiset",
+    "winnls",
 ] }
 
 [profile.release]

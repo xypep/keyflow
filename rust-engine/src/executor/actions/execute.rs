@@ -1,33 +1,31 @@
+use super::script_vars;
+use crate::cancel;
+use crate::executor::{get_i64, get_str};
+use crate::process::{self, RunError};
 use std::collections::HashMap;
 use std::process::Command;
 use std::time::Duration;
 
-/// Execute a shell script (PowerShell or CMD) and return stdout
+/// Execute a shell script (PowerShell or CMD) and return stdout.
+///
+/// Macro variables are passed as environment variables, see [`script_vars`].
 pub fn execute_shell_script(
     params: &serde_json::Value,
     vars: &HashMap<String, String>,
 ) -> Result<String, String> {
-    let script = params["script"].as_str().unwrap_or("");
+    let script = get_str(params, "script", "");
     if script.is_empty() {
         return Err("No script provided".into());
     }
 
-    let shell = params["shell"].as_str().unwrap_or("powershell");
-    let timeout_ms = params["timeout"].as_u64().unwrap_or(30000);
-    let working_dir = params["workingDirectory"].as_str().unwrap_or("");
+    let shell = get_str(params, "shell", "powershell");
+    let timeout_ms = get_i64(params, "timeout", 30000).max(0) as u64;
+    let working_dir = get_str(params, "workingDirectory", "");
 
-    // Substitute variables in script: %varName% -> value
-    let mut resolved_script = script.to_string();
-    for (k, v) in vars {
-        resolved_script = resolved_script.replace(&format!("%{}%", k), v);
-    }
+    let prepared = script_vars::prepare(shell, script, vars)?;
 
     let mut cmd = match shell {
-        "cmd" => {
-            let mut c = Command::new("cmd.exe");
-            c.args(["/C", &resolved_script]);
-            c
-        }
+        "cmd" => cmd_command(&prepared),
         _ => {
             // Default to PowerShell
             let mut c = Command::new("powershell.exe");
@@ -36,29 +34,33 @@ pub fn execute_shell_script(
                 "-NonInteractive",
                 "-ExecutionPolicy", "Bypass",
                 "-Command",
-                &resolved_script,
+                &prepared.script,
             ]);
             c
         }
     };
+    cmd.envs(prepared.env);
 
     if !working_dir.is_empty() {
         cmd.current_dir(working_dir);
     }
 
-    // Capture output with timeout
-    let child = cmd
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Failed to spawn {}: {}", shell, e))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
 
-    let output = wait_with_timeout(child, Duration::from_millis(timeout_ms))?;
+    let output = process::run(&mut cmd, Some(Duration::from_millis(timeout_ms))).map_err(|e| match e {
+        RunError::Io(e) => format!("Failed to run {}: {}", shell, e),
+        RunError::TimedOut => format!("Script timed out after {}ms", timeout_ms),
+        RunError::Cancelled => cancel::CANCELLED.to_string(),
+    })?;
 
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    let stdout = process::decode_output(&output.stdout);
 
     if !output.status.success() {
+        let stderr = process::decode_output(&output.stderr);
         let code = output.status.code().unwrap_or(-1);
         return Err(format!(
             "Script exited with code {}.\nstdout: {}\nstderr: {}",
@@ -71,34 +73,80 @@ pub fn execute_shell_script(
     Ok(stdout.trim_end().to_string())
 }
 
-fn wait_with_timeout(
-    child: std::process::Child,
-    timeout: Duration,
-) -> Result<std::process::Output, String> {
-    use std::sync::mpsc;
-    use std::thread;
+#[cfg(windows)]
+fn cmd_command(prepared: &script_vars::PreparedScript) -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = Command::new("cmd.exe");
+    if prepared.delayed_expansion {
+        c.arg("/V:ON");
+    }
+    // cmd does not understand the usual \" quoting. With /S it removes only the
+    // outer quotes and takes everything in between as written.
+    c.raw_arg(format!("/S /C \"{}\"", prepared.script));
+    c
+}
 
-    let (tx, rx) = mpsc::channel();
+#[cfg(not(windows))]
+fn cmd_command(prepared: &script_vars::PreparedScript) -> Command {
+    let mut c = Command::new("cmd.exe");
+    c.args(["/C", &prepared.script]);
+    c
+}
 
-    let handle = thread::spawn(move || {
-        let mut child = child;
-        let result = child.wait_with_output();
-        let _ = tx.send(result);
-    });
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::time::Instant;
 
-    match rx.recv_timeout(timeout) {
-        Ok(result) => {
-            let _ = handle.join();
-            result.map_err(|e| format!("Script IO error: {}", e))
-        }
-        Err(_) => {
-            // Timeout — try to kill the process
-            // The child is moved into the thread, so we can't kill it directly.
-            // The thread will eventually finish when the process completes or is killed.
-            Err(format!(
-                "Script timed out after {}ms",
-                timeout.as_millis()
-            ))
-        }
+    /// Tries to break out of every kind of quoting.
+    const EVIL: &str = "a'b\"c’d & echo HACKED; Write-Output HACKED `$(1+1) $(1+1) %PATH% !x! | more ^& ä€";
+
+    fn run(shell: &str, script: &str, value: &str) -> Result<String, String> {
+        let vars = HashMap::from([("v".to_string(), value.to_string())]);
+        execute_shell_script(&json!({ "script": script, "shell": shell, "timeout": 60000 }), &vars)
+    }
+
+    #[test]
+    fn powershell_gets_values_as_data() {
+        // Output as UTF-8 so that the comparison covers umlauts and €
+        let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n\
+                      Write-Output %v%\nWrite-Output \"<%v%>\"\nWrite-Output '<%v%>'\n\
+                      $h = @'\n%v%\n'@\nWrite-Output $h";
+        let out = run("powershell", script, EVIL).unwrap();
+        let expected = format!("{0}\r\n<{0}>\r\n<{0}>\r\n{0}", EVIL);
+        assert_eq!(out.trim_start_matches('\u{feff}'), expected);
+    }
+
+    #[test]
+    fn cmd_gets_values_as_data() {
+        // Without € and ’, which the OEM code page cannot represent
+        let value = "a'b\"c & echo HACKED | more ^& %PATH% !x! ä";
+        assert_eq!(run("cmd", "echo %v%", value).unwrap(), value);
+        assert_eq!(run("cmd", "echo Hi! \"%v%\"&echo second", "x & y").unwrap(), "Hi! \"x & y\"\r\nsecond");
+    }
+
+    #[test]
+    fn numbers_compare_as_numbers() {
+        assert_eq!(run("powershell", "if (%v% -gt 5) { 'big' } else { 'small' }", "10").unwrap(), "big");
+    }
+
+    #[test]
+    fn umlauts_survive_the_default_code_page() {
+        assert_eq!(run("powershell", "Write-Output %v%", "Größe ä").unwrap(), "Größe ä");
+    }
+
+    #[test]
+    fn timeout_is_reported() {
+        let start = Instant::now();
+        let params = json!({ "script": "Start-Sleep 120", "timeout": 1000 });
+        let error = execute_shell_script(&params, &HashMap::new()).unwrap_err();
+        assert_eq!(error, "Script timed out after 1000ms");
+        assert!(start.elapsed() < Duration::from_secs(60));
+    }
+
+    #[test]
+    fn exit_code_is_an_error() {
+        assert!(run("cmd", "exit 3", "").unwrap_err().contains("code 3"));
     }
 }

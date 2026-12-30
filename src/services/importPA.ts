@@ -188,7 +188,7 @@ export function importPAFlow(robinScript: string, flowName?: string): PAImportRe
     totalActions++
 
     // Parse: ActionName Param1: Value1 Param2: 'Value2'
-    const actionMatch = line.match(/^([A-Za-z_.]+(?:\s+[A-Z]+)?)(.*)$/)
+    const actionMatch = line.match(/^(FOR EACH|[A-Za-z_.]+)(?=\s|$)(.*)$/)
     if (!actionMatch) {
       actions.push(makeErrorAction(line, 'Power Automate', 'Unparseable line'))
       unsupportedCount++

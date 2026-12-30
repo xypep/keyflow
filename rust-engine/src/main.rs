@@ -1,23 +1,31 @@
+mod cancel;
+mod emergency;
 mod ipc;
 mod input;
+mod logging;
+mod process;
 mod executor;
 mod triggers;
 mod windows;
 mod recorder;
 mod nn_engine;
+#[cfg(all(test, windows))]
+mod test_desktop;
 
-use ipc::{parse_request, serialize_response, RpcResponse};
+use input::held;
+use ipc::{parse_request, serialize_event, serialize_response, RpcEvent, RpcResponse};
 use triggers::TriggerManager;
 use executor::debug_executor::{DebugState, DebugCommand};
 use executor::test_executor::TestMode;
 use executor::prompt_state::PromptState;
+use executor::runner::{RunOutcome, RunRegistry};
 use recorder::RecorderState;
 use nn_engine::AgentState;
 use serde_json::json;
 use std::io::{self, BufRead, Write};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -54,17 +62,69 @@ impl MutexWriter {
     }
 }
 
-fn handle_request(
-    method: &str,
-    params: Option<&serde_json::Value>,
-    id: u64,
-    shared_stdout: &SharedWriter,
-    trigger_manager: &Arc<Mutex<TriggerManager>>,
-    debug_state: &Arc<DebugState>,
-    prompt_state: &Arc<PromptState>,
-    recorder_state: &Arc<RecorderState>,
-    agent_state: &Arc<AgentState>,
-) -> RpcResponse {
+/// Everything the request handler works with, shared between threads
+#[derive(Clone)]
+struct Engine {
+    /// Single stdout writer for all threads (triggers, debug, execution, etc.)
+    shared_stdout: SharedWriter,
+    trigger_manager: Arc<Mutex<TriggerManager>>,
+    debug_state: Arc<DebugState>,
+    prompt_state: Arc<PromptState>,
+    recorder_state: Arc<RecorderState>,
+    agent_state: Arc<AgentState>,
+    runs: Arc<RunRegistry>,
+}
+
+impl Engine {
+    fn new(stdout: Box<dyn Write + Send>) -> Self {
+        Engine {
+            shared_stdout: Arc::new(Mutex::new(stdout)),
+            trigger_manager: Arc::new(Mutex::new(TriggerManager::new())),
+            debug_state: Arc::new(DebugState::new()),
+            prompt_state: Arc::new(PromptState::new()),
+            recorder_state: Arc::new(RecorderState::new()),
+            agent_state: Arc::new(AgentState::new()),
+            runs: RunRegistry::new(),
+        }
+    }
+
+    /// Stop all macros and the agent and let go of every key and mouse button.
+    /// Returns the number of things that were running.
+    fn emergency_stop(&self) -> usize {
+        let agent = self.agent_state.is_running();
+        self.agent_state.stop();
+        let stopped = self.runs.cancel_all() + agent as usize;
+        // Whoever is in the middle of a key press finishes it first
+        let timeout = Duration::from_secs(2);
+        let idle = self.runs.wait_idle(timeout) & self.agent_state.wait_stopped(timeout);
+        let released = held::release_all();
+        eprintln!("[Emergency] Stopped {}, released {} keys, all ended: {}", stopped, released, idle);
+        emit(&self.shared_stdout, "emergency_stop", json!({ "stopped": stopped, "released": released }));
+        stopped
+    }
+}
+
+fn emit(writer: &SharedWriter, event: &str, data: serde_json::Value) {
+    let line = serialize_event(&RpcEvent { event: event.to_string(), data });
+    let _ = MutexWriter::new(writer).write_all(line.as_bytes());
+}
+
+fn completion_event(macro_id: &str, outcome: &RunOutcome) -> serde_json::Value {
+    match outcome {
+        RunOutcome::Completed => json!({ "macro_id": macro_id, "success": true }),
+        RunOutcome::Cancelled => json!({ "macro_id": macro_id, "success": true, "cancelled": true }),
+        RunOutcome::Failed(error) => json!({ "macro_id": macro_id, "success": false, "error": error }),
+    }
+}
+
+fn parse_macro(params: Option<&serde_json::Value>) -> Result<executor::MacroDefinition, String> {
+    let params = params.ok_or("Missing macro parameter")?;
+    let definition = params.get("macro").unwrap_or(params);
+    serde_json::from_value(definition.clone()).map_err(|e| format!("Failed to parse macro: {}", e))
+}
+
+fn handle_request(method: &str, params: Option<&serde_json::Value>, id: u64, engine: &Engine) -> RpcResponse {
+    let Engine { shared_stdout, trigger_manager, debug_state, prompt_state, recorder_state, agent_state, runs } = engine;
     match method {
         "ping" => {
             let message = params
@@ -99,29 +159,41 @@ fn handle_request(
             }),
         ),
 
+        // Macros run on their own threads. The answer only says that the macro
+        // has started, the end is reported as `execution_complete`.
         "execute_macro" => {
-            let macro_json = match params {
-                Some(p) => p.get("macro").unwrap_or(p),
-                None => return RpcResponse::error(id, "Missing macro parameter".to_string()),
+            let macro_def = match parse_macro(params) {
+                Ok(m) => m,
+                Err(e) => return RpcResponse::error(id, e),
             };
-
-            match serde_json::from_value::<executor::MacroDefinition>(macro_json.clone()) {
-                Ok(macro_def) => {
-                    // Use MutexWriter to avoid holding stdout lock for the entire execution.
-                    // This allows the stdin loop to write RPC responses (e.g. prompt_response)
-                    // while the executor is running and potentially waiting on a prompt.
-                    let mut mw = MutexWriter::new(shared_stdout);
-                    match executor::execute_macro(&macro_def, &mut mw, &prompt_state) {
-                        Ok(_) => RpcResponse::success(id, json!({
-                            "success": true,
-                            "macro_id": macro_def.id,
-                        })),
-                        Err(e) => RpcResponse::error(id, format!("Execution failed: {}", e)),
-                    }
-                }
-                Err(e) => RpcResponse::error(id, format!("Failed to parse macro: {}", e)),
+            let macro_id = macro_def.id.clone();
+            let (writer, prompts) = (Arc::clone(shared_stdout), Arc::clone(prompt_state));
+            let done_writer = Arc::clone(shared_stdout);
+            let done_id = macro_id.clone();
+            let started = runs.spawn(
+                &macro_id,
+                move || executor::execute_macro(&macro_def, &mut MutexWriter(writer), &prompts),
+                move |outcome| {
+                    eprintln!("[Executor] Macro {} ended: {:?}", done_id, outcome);
+                    emit(&done_writer, "execution_complete", completion_event(&done_id, &outcome));
+                },
+            );
+            match started {
+                Ok(()) => RpcResponse::success(id, json!({ "success": true, "macro_id": macro_id, "async": true })),
+                Err(e) => RpcResponse::error(id, e),
             }
         }
+
+        // Without macro_id everything stops, like with the emergency key
+        "cancel_macro" => {
+            let cancelled = match params.and_then(|p| p.get("macro_id")).and_then(|v| v.as_str()) {
+                Some(macro_id) => runs.cancel(macro_id) as usize,
+                None => engine.emergency_stop(),
+            };
+            RpcResponse::success(id, json!({ "success": true, "cancelled": cancelled }))
+        }
+
+        "emergency_key" => RpcResponse::success(id, json!({ "hotkey": emergency::HOTKEY_LABEL })),
 
         "register_trigger" => {
             let reg_json = match params {
@@ -148,56 +220,46 @@ fn handle_request(
             }
         }
 
+        // All triggers of a macro, or only `trigger_id`
         "unregister_triggers" => {
-            let macro_id = params
-                .and_then(|p| p.get("macro_id"))
-                .and_then(|v| v.as_str());
-
-            match macro_id {
-                Some(mid) => {
-                    match trigger_manager.lock() {
-                        Ok(mut mgr) => {
-                            mgr.unregister_macro(mid);
-                            RpcResponse::success(id, json!({ "success": true }))
-                        }
-                        Err(e) => RpcResponse::error(id, format!("Lock error: {}", e)),
-                    }
+            let get = |key: &str| params.and_then(|p| p.get(key)).and_then(|v| v.as_str());
+            match (get("macro_id"), trigger_manager.lock()) {
+                (Some(macro_id), Ok(mut mgr)) => {
+                    mgr.unregister(macro_id, get("trigger_id"));
+                    RpcResponse::success(id, json!({ "success": true }))
                 }
-                None => RpcResponse::error(id, "Missing macro_id parameter".to_string()),
+                (None, _) => RpcResponse::error(id, "Missing macro_id parameter".to_string()),
+                (_, Err(e)) => RpcResponse::error(id, format!("Lock error: {}", e)),
             }
         }
 
+        "clear_triggers" => match trigger_manager.lock() {
+            Ok(mut mgr) => {
+                mgr.clear();
+                RpcResponse::success(id, json!({ "success": true }))
+            }
+            Err(e) => RpcResponse::error(id, format!("Lock error: {}", e)),
+        },
+
         "debug_macro" => {
-            let macro_json = match params {
-                Some(p) => p.get("macro").unwrap_or(p),
-                None => return RpcResponse::error(id, "Missing macro parameter".to_string()),
+            let macro_def = match parse_macro(params) {
+                Ok(m) => m,
+                Err(e) => return RpcResponse::error(id, e),
             };
-
-            match serde_json::from_value::<executor::MacroDefinition>(macro_json.clone()) {
-                Ok(macro_def) => {
-                    debug_state.running.store(true, std::sync::atomic::Ordering::Relaxed);
-                    let ds = Arc::clone(debug_state);
-                    let writer = Arc::clone(shared_stdout);
-                    let macro_id = macro_def.id.clone();
-
-                    // Spawn debug execution on a separate thread so the stdin
-                    // loop can continue processing debug_step/continue/stop.
-                    // MutexWriter locks per-write, avoiding deadlock.
-                    std::thread::spawn(move || {
-                        let mut mw = MutexWriter(writer);
-                        match executor::debug_executor::debug_execute_macro(&macro_def, &mut mw, &ds) {
-                            Ok(_) => eprintln!("[DebugExecutor] Finished debug of '{}'", macro_def.name),
-                            Err(e) => eprintln!("[DebugExecutor] Debug failed: {}", e),
-                        }
-                    });
-
-                    RpcResponse::success(id, json!({
-                        "success": true,
-                        "macro_id": macro_id,
-                        "async": true,
-                    }))
-                }
-                Err(e) => RpcResponse::error(id, format!("Failed to parse macro: {}", e)),
+            let macro_id = macro_def.id.clone();
+            let (state, prompts) = (Arc::clone(debug_state), Arc::clone(prompt_state));
+            let writer = Arc::clone(shared_stdout);
+            let started = runs.spawn(
+                &macro_id,
+                move || {
+                    state.reset();
+                    executor::debug_executor::debug_execute_macro(&macro_def, &mut MutexWriter(writer), &state, &prompts)
+                },
+                |outcome| eprintln!("[DebugExecutor] Debug ended: {:?}", outcome),
+            );
+            match started {
+                Ok(()) => RpcResponse::success(id, json!({ "success": true, "macro_id": macro_id, "async": true })),
+                Err(e) => RpcResponse::error(id, e),
             }
         }
 
@@ -212,34 +274,33 @@ fn handle_request(
         }
 
         "debug_stop" => {
-            debug_state.running.store(false, std::sync::atomic::Ordering::Relaxed);
+            debug_state.running.store(false, Ordering::SeqCst);
             debug_state.send_command(DebugCommand::Stop);
+            // The current action may be in a long pause
+            if let Some(macro_id) = params.and_then(|p| p.get("macro_id")).and_then(|v| v.as_str()) {
+                runs.cancel(macro_id);
+            }
             RpcResponse::success(id, json!({ "success": true }))
         }
 
         "test_macro" => {
-            let macro_json = match params {
-                Some(p) => p.get("macro").unwrap_or(p),
-                None => return RpcResponse::error(id, "Missing macro parameter".to_string()),
+            let macro_def = match parse_macro(params) {
+                Ok(m) => m,
+                Err(e) => return RpcResponse::error(id, e),
             };
-            let mode_str = params
-                .and_then(|p| p.get("mode"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("sandbox");
-            let mode = if mode_str == "live" { TestMode::Live } else { TestMode::Sandbox };
-
-            match serde_json::from_value::<executor::MacroDefinition>(macro_json.clone()) {
-                Ok(macro_def) => {
-                    let mut mw = MutexWriter::new(shared_stdout);
-                    match executor::test_executor::test_execute_macro(&macro_def, &mut mw, &mode) {
-                        Ok(_) => RpcResponse::success(id, json!({
-                            "success": true,
-                            "macro_id": macro_def.id,
-                        })),
-                        Err(e) => RpcResponse::error(id, format!("Test execution failed: {}", e)),
-                    }
-                }
-                Err(e) => RpcResponse::error(id, format!("Failed to parse macro: {}", e)),
+            let live = params.and_then(|p| p.get("mode")).and_then(|v| v.as_str()) == Some("live");
+            let mode = if live { TestMode::Live } else { TestMode::Sandbox };
+            let macro_id = macro_def.id.clone();
+            let (writer, prompts) = (Arc::clone(shared_stdout), Arc::clone(prompt_state));
+            // The end is reported as `test_finished`
+            let started = runs.spawn(
+                &macro_id,
+                move || executor::test_executor::test_execute_macro(&macro_def, &mut MutexWriter(writer), &mode, &prompts),
+                |outcome| eprintln!("[TestExecutor] Test ended: {:?}", outcome),
+            );
+            match started {
+                Ok(()) => RpcResponse::success(id, json!({ "success": true, "macro_id": macro_id, "async": true })),
+                Err(e) => RpcResponse::error(id, e),
             }
         }
 
@@ -273,8 +334,9 @@ fn handle_request(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
 
-            prompt_state.send_response(value, cancelled);
-            RpcResponse::success(id, json!({ "success": true }))
+            let prompt_id = params.and_then(|p| p.get("prompt_id")).and_then(|v| v.as_u64());
+            let delivered = prompt_state.send_response(prompt_id, value, cancelled);
+            RpcResponse::success(id, json!({ "success": delivered }))
         }
 
         // ── Agent / NN Engine RPC methods ──
@@ -288,26 +350,14 @@ fn handle_request(
                 Ok(graph) => {
                     match nn_engine::graph_compiler::compile_graph(&graph) {
                         Ok(pipeline) => {
-                            // Store pipeline and start training thread
-                            {
-                                let mut pl = agent_state.pipeline.lock().unwrap();
-                                *pl = Some(pipeline);
+                            let writer = Box::new(MutexWriter::new(shared_stdout));
+                            match agent_state.start(pipeline, writer) {
+                                Ok(()) => RpcResponse::success(id, json!({
+                                    "success": true,
+                                    "status": "started",
+                                })),
+                                Err(e) => RpcResponse::error(id, e),
                             }
-                            *agent_state.metrics.lock().unwrap() = nn_engine::AgentMetrics::default();
-                            agent_state.running.store(true, Ordering::Relaxed);
-                            agent_state.paused.store(false, Ordering::Relaxed);
-
-                            let as_clone = Arc::clone(agent_state);
-                            let writer = Arc::clone(shared_stdout);
-                            std::thread::spawn(move || {
-                                let mw = MutexWriter(writer);
-                                nn_engine::training::run_agent_loop(as_clone, Box::new(mw));
-                            });
-
-                            RpcResponse::success(id, json!({
-                                "success": true,
-                                "status": "started",
-                            }))
                         }
                         Err(e) => RpcResponse::error(id, format!("Graph compilation failed: {}", e)),
                     }
@@ -328,8 +378,9 @@ fn handle_request(
 
         "reset_agent" => {
             agent_state.stop();
-            // Wait briefly for training thread to exit
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            if !agent_state.wait_stopped(Duration::from_secs(5)) {
+                return RpcResponse::error(id, "Agent is still stopping, try again".to_string());
+            }
             {
                 let mut pl = agent_state.pipeline.lock().unwrap();
                 *pl = None;
@@ -404,21 +455,13 @@ fn main() {
 
     let start = Instant::now();
 
-    // Initialize the trigger manager, debug state, prompt state, and recorder state
-    let trigger_manager = Arc::new(Mutex::new(TriggerManager::new()));
-    let debug_state = Arc::new(DebugState::new());
-    let prompt_state = Arc::new(PromptState::new());
-    let recorder_state = Arc::new(RecorderState::new());
-
-    // Initialize NN agent state
-    let agent_state = Arc::new(AgentState::new());
-
-    // Single shared stdout writer for all threads (triggers, debug, execution, etc.)
-    let shared_stdout: SharedWriter = Arc::new(Mutex::new(Box::new(io::stdout())));
-
-    // Start the trigger manager with a clone of the shared writer
-    if let Ok(mut mgr) = trigger_manager.lock() {
-        mgr.start(Arc::clone(&shared_stdout));
+    let engine = Engine::new(Box::new(io::stdout()));
+    if let Ok(mut mgr) = engine.trigger_manager.lock() {
+        mgr.start(Arc::clone(&engine.shared_stdout));
+    }
+    let on_emergency = engine.clone();
+    if let Err(e) = emergency::start(move || { on_emergency.emergency_stop(); }) {
+        eprintln!("[Emergency] The emergency key does not work: {}", e);
     }
 
     let stdin_lock = stdin.lock();
@@ -433,24 +476,19 @@ fn main() {
                 match parse_request(trimmed) {
                     Ok(request) => {
                         eprintln!(
-                            "[KeyFlow Engine] Request #{}: {} (params: {:?})",
-                            request.id, request.method, request.params
+                            "[KeyFlow Engine] Request #{}: {} ({})",
+                            request.id, request.method, logging::describe_params(request.params.as_ref())
                         );
 
                         let response = handle_request(
                             &request.method,
                             request.params.as_ref(),
                             request.id,
-                            &shared_stdout,
-                            &trigger_manager,
-                            &debug_state,
-                            &prompt_state,
-                            &recorder_state,
-                            &agent_state,
+                            &engine,
                         );
 
                         let json = serialize_response(&response);
-                        let mut guard = shared_stdout.lock().unwrap();
+                        let mut guard = engine.shared_stdout.lock().unwrap();
                         if let Err(e) = guard.write_all(json.as_bytes()) {
                             eprintln!("[KeyFlow Engine] Failed to write response: {}", e);
                             break;
@@ -464,7 +502,7 @@ fn main() {
                         eprintln!("[KeyFlow Engine] Parse error: {}", e);
                         let response = RpcResponse::error(0, e);
                         let json = serialize_response(&response);
-                        let mut guard = shared_stdout.lock().unwrap();
+                        let mut guard = engine.shared_stdout.lock().unwrap();
                         let _ = guard.write_all(json.as_bytes());
                         let _ = guard.flush();
                     }
@@ -477,13 +515,11 @@ fn main() {
         }
     }
 
-    // Clean up
-    if let Ok(mut mgr) = trigger_manager.lock() {
+    // Clean up: no macro may keep typing without a user interface
+    engine.emergency_stop();
+    if let Ok(mut mgr) = engine.trigger_manager.lock() {
         mgr.stop();
     }
-
-    // Stop agent if running
-    agent_state.stop();
 
     let elapsed = start.elapsed();
     eprintln!(
@@ -491,3 +527,6 @@ fn main() {
         elapsed.as_secs_f64()
     );
 }
+
+#[cfg(test)]
+mod engine_tests;

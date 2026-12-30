@@ -119,8 +119,11 @@ impl TriggerManager {
         eprintln!("[Triggers] Manager started");
     }
 
-    /// Register a trigger from a frontend request
+    /// Register a trigger from a frontend request. A trigger that is already
+    /// registered is replaced, whatever its type was.
     pub fn register_trigger(&mut self, reg: &TriggerRegistration) -> Result<(), String> {
+        self.unregister(&reg.macro_id, Some(&reg.trigger_id));
+
         match reg.trigger_type.as_str() {
             "hotkey" => {
                 let key = reg.config.get("key")
@@ -137,12 +140,13 @@ impl TriggerManager {
             "typed_string" => {
                 let trigger_string = reg.config.get("string")
                     .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     .ok_or("Missing 'string' in typed_string config")?;
                 let case_sensitive = reg.config.get("caseSensitive")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
 
-                self.typed_string.add_binding(TypedStringBinding {
+                self.typed_string.bindings().add(TypedStringBinding {
                     macro_id: reg.macro_id.clone(),
                     trigger_id: reg.trigger_id.clone(),
                     trigger_string: trigger_string.to_string(),
@@ -153,12 +157,13 @@ impl TriggerManager {
             "app_focus" => {
                 let app_name = reg.config.get("appName")
                     .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     .ok_or("Missing 'appName' in app_focus config")?;
                 let on_focus = reg.config.get("onFocus")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true);
 
-                self.app_focus.add_binding(AppFocusBinding {
+                self.app_focus.bindings().add(AppFocusBinding {
                     macro_id: reg.macro_id.clone(),
                     trigger_id: reg.trigger_id.clone(),
                     app_name: app_name.to_string(),
@@ -191,7 +196,7 @@ impl TriggerManager {
                     TimerMode::Interval { interval_ms, repeat }
                 };
 
-                self.timer.add_binding(TimerBinding {
+                self.timer.bindings().add(TimerBinding {
                     macro_id: reg.macro_id.clone(),
                     trigger_id: reg.trigger_id.clone(),
                     mode,
@@ -201,12 +206,13 @@ impl TriggerManager {
             "file_watch" => {
                 let path = reg.config.get("path")
                     .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     .ok_or("Missing 'path' in file_watch config")?;
                 let watch_type_str = reg.config.get("watchType")
                     .and_then(|v| v.as_str())
                     .unwrap_or("any");
 
-                self.file_watch.add_binding(FileWatchBinding {
+                self.file_watch.bindings().add(FileWatchBinding {
                     macro_id: reg.macro_id.clone(),
                     trigger_id: reg.trigger_id.clone(),
                     path: path.to_string(),
@@ -217,12 +223,13 @@ impl TriggerManager {
             "window_watch" => {
                 let title_contains = reg.config.get("titleContains")
                     .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     .ok_or("Missing 'titleContains' in window_watch config")?;
                 let on_appear = reg.config.get("onAppear")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true);
 
-                self.window_watch.add_binding(WindowWatchBinding {
+                self.window_watch.bindings().add(WindowWatchBinding {
                     macro_id: reg.macro_id.clone(),
                     trigger_id: reg.trigger_id.clone(),
                     title_contains: title_contains.to_string(),
@@ -231,7 +238,7 @@ impl TriggerManager {
                 Ok(())
             }
             "clipboard_changed" => {
-                self.clipboard_watch.add_binding(ClipboardWatchBinding {
+                self.clipboard_watch.bindings().add(ClipboardWatchBinding {
                     macro_id: reg.macro_id.clone(),
                     trigger_id: reg.trigger_id.clone(),
                 });
@@ -243,16 +250,26 @@ impl TriggerManager {
         }
     }
 
-    /// Unregister all triggers for a macro
-    pub fn unregister_macro(&mut self, macro_id: &str) {
-        self.hotkey.unregister_for_macro(macro_id);
-        self.typed_string.remove_bindings_for_macro(macro_id);
-        self.app_focus.remove_bindings_for_macro(macro_id);
-        self.timer.remove_bindings_for_macro(macro_id);
-        self.file_watch.remove_bindings_for_macro(macro_id);
-        self.window_watch.remove_bindings_for_macro(macro_id);
-        self.clipboard_watch.remove_bindings_for_macro(macro_id);
-        eprintln!("[Triggers] Unregistered all triggers for macro={}", macro_id);
+    /// Unregister the triggers of a macro, or only one of them
+    pub fn unregister(&mut self, macro_id: &str, trigger_id: Option<&str>) {
+        self.hotkey.unregister_for_macro(macro_id, trigger_id);
+        self.typed_string.bindings().remove(macro_id, trigger_id);
+        self.app_focus.bindings().remove(macro_id, trigger_id);
+        self.timer.bindings().remove(macro_id, trigger_id);
+        self.file_watch.bindings().remove(macro_id, trigger_id);
+        self.window_watch.bindings().remove(macro_id, trigger_id);
+        self.clipboard_watch.bindings().remove(macro_id, trigger_id);
+    }
+
+    /// Forget all triggers, for a user interface that starts anew
+    pub fn clear(&mut self) {
+        self.hotkey.unregister_all();
+        self.typed_string.bindings().clear();
+        self.app_focus.bindings().clear();
+        self.timer.bindings().clear();
+        self.file_watch.bindings().clear();
+        self.window_watch.bindings().clear();
+        self.clipboard_watch.bindings().clear();
     }
 
     pub fn stop(&mut self) {
@@ -300,5 +317,98 @@ fn emit_trigger_event(
 impl Drop for TriggerManager {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    fn registration(trigger_type: &str, config: Value) -> TriggerRegistration {
+        TriggerRegistration {
+            macro_id: "m".into(),
+            trigger_id: "t".into(),
+            trigger_type: trigger_type.into(),
+            config,
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Output(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Output {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn trigger_registered_after_start_reaches_the_output() {
+        let output = Output::default();
+        let mut manager = TriggerManager::new();
+        manager.start(Arc::new(Mutex::new(Box::new(output.clone()))));
+        manager.register_trigger(&registration("timer", json!({ "intervalMs": 50, "repeat": true }))).unwrap();
+
+        let start = Instant::now();
+        while output.0.lock().unwrap().is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(20), "timer did not fire");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let text = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
+        let event: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+        assert_eq!(event["event"], "trigger_fired");
+        assert_eq!(event["data"], json!({ "trigger_type": "timer", "macro_id": "m", "trigger_id": "t" }));
+    }
+
+    #[test]
+    fn changing_the_type_replaces_the_old_trigger() {
+        let mut manager = TriggerManager::new();
+        manager.register_trigger(&registration("timer", json!({}))).unwrap();
+        manager.register_trigger(&registration("typed_string", json!({ "string": "abc" }))).unwrap();
+        assert!(manager.timer.bindings().snapshot().is_empty());
+        assert_eq!(manager.typed_string.bindings().snapshot().len(), 1);
+        manager.unregister("m", None);
+        assert!(manager.typed_string.bindings().snapshot().is_empty());
+    }
+
+    #[test]
+    fn incomplete_triggers_are_rejected() {
+        let mut manager = TriggerManager::new();
+        for (kind, config) in [
+            ("typed_string", json!({ "string": "" })),
+            ("app_focus", json!({ "appName": " " })),
+            ("file_watch", json!({})),
+            ("window_watch", json!({ "titleContains": "" })),
+            ("nonsense", json!({})),
+        ] {
+            assert!(manager.register_trigger(&registration(kind, config)).is_err(), "{kind}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn hotkeys_report_conflicts_and_can_be_replaced() {
+        if !crate::test_desktop::available() {
+            return;
+        }
+        let mut manager = TriggerManager::new();
+        manager.start(Arc::new(Mutex::new(Box::new(Output::default()))));
+        let hotkey = |macro_id: &str| TriggerRegistration {
+            macro_id: macro_id.into(),
+            ..registration("hotkey", json!({ "key": "F9", "modifiers": ["ctrl", "alt", "shift", "win"] }))
+        };
+        manager.register_trigger(&hotkey("a")).unwrap();
+        // The same trigger again is no conflict (React runs start-up code twice)
+        manager.register_trigger(&hotkey("a")).unwrap();
+        assert!(manager.register_trigger(&hotkey("b")).unwrap_err().contains("already in use"));
+        manager.unregister("a", None);
+        manager.register_trigger(&hotkey("b")).unwrap();
     }
 }

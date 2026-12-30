@@ -2,6 +2,7 @@ import { useEffect, useCallback } from 'react'
 import { theme } from '../../styles/theme'
 import { useTestStore } from '../../store/testStore'
 import { useMacroStore, type MacroAction } from '../../store/macroStore'
+import { buildMacroPayload, cancelMacro } from '../../services/macroRunner'
 import { ModeToggle } from './ModeToggle'
 import { ActionFeed } from './ActionFeed'
 import { ComparisonView } from './ComparisonView'
@@ -72,6 +73,8 @@ export function TestWindow({ onClose }: TestWindowProps) {
           durationMs: d.duration_ms as number,
           error: d.error as string | undefined,
         })
+      } else if (event === 'engine_exited') {
+        finishTest(false, 0, 'The engine has stopped')
       } else if (event === 'test_finished') {
         finishTest(
           d.success as boolean,
@@ -92,12 +95,7 @@ export function TestWindow({ onClose }: TestWindowProps) {
 
     try {
       await window.keyflow.engine.call('test_macro', {
-        macro: {
-          id: selectedMacro.id,
-          name: selectedMacro.name,
-          actions: selectedMacro.actions,
-          variables: selectedMacro.variables,
-        },
+        macro: buildMacroPayload(selectedMacro),
         mode,
       })
     } catch (err: any) {
@@ -149,21 +147,21 @@ export function TestWindow({ onClose }: TestWindowProps) {
           <ModeToggle mode={mode} onChange={setMode} disabled={!!isRunning} />
 
           <button
-            onClick={handleRunTest}
-            disabled={!!isRunning || !selectedMacro}
+            onClick={isRunning ? () => cancelMacro(currentRun.macroId) : handleRunTest}
+            disabled={!isRunning && !selectedMacro}
             style={{
               padding: '4px 14px',
               borderRadius: theme.radius,
               fontSize: '12px',
               fontWeight: 500,
-              background: mode === 'sandbox' ? theme.warning : theme.success,
+              background: isRunning ? theme.error : mode === 'sandbox' ? theme.warning : theme.success,
               color: '#FFFFFF',
               border: 'none',
-              cursor: isRunning || !selectedMacro ? 'not-allowed' : 'pointer',
-              opacity: isRunning || !selectedMacro ? 0.5 : 1,
+              cursor: !isRunning && !selectedMacro ? 'not-allowed' : 'pointer',
+              opacity: !isRunning && !selectedMacro ? 0.5 : 1,
             }}
           >
-            {isRunning ? 'Running...' : mode === 'sandbox' ? 'Run Sandbox' : 'Run Live'}
+            {isRunning ? 'Stop' : mode === 'sandbox' ? 'Run Sandbox' : 'Run Live'}
           </button>
 
           <button onClick={onClose} style={{

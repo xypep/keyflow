@@ -16,6 +16,7 @@ pub fn evaluate_condition(
     let cond_value = condition.get("value")
         .and_then(|v| v.as_str())
         .unwrap_or("");
+    let cond_value = &crate::executor::template::substitute(cond_value, vars);
     let cond_variable = condition.get("variable")
         .and_then(|v| v.as_str())
         .unwrap_or("");
@@ -25,7 +26,7 @@ pub fn evaluate_condition(
 
         "variable_equals" => {
             let var_val = vars.get(cond_variable).map(|s| s.as_str()).unwrap_or("");
-            Ok(var_val == cond_value)
+            Ok(var_val == cond_value.as_str())
         }
 
         "variable_contains" => {
@@ -50,7 +51,7 @@ pub fn evaluate_condition(
 
         "clipboard_equals" => {
             let clip = clipboard::get_clipboard_text().unwrap_or_default();
-            Ok(clip == cond_value)
+            Ok(clip == *cond_value)
         }
 
         "window_title_contains" => {
@@ -96,10 +97,11 @@ fn get_foreground_window_title() -> String {
 fn is_process_running(name: &str) -> bool {
     #[cfg(windows)]
     {
+        use crate::process::CommandRunner;
         use std::process::Command;
         let output = Command::new("tasklist")
             .args(&["/FI", &format!("IMAGENAME eq {}", name), "/NH"])
-            .output();
+            .output_cancellable();
 
         match output {
             Ok(out) => {

@@ -23,7 +23,7 @@ interface DebugStore extends DebugState {
   stopExecution: () => Promise<void>;
 }
 
-export const useDebugStore = create<DebugStore>((set) => ({
+export const useDebugStore = create<DebugStore>((set, get) => ({
   active: false,
   macroId: null,
   currentActionId: null,
@@ -88,6 +88,6 @@ export const useDebugStore = create<DebugStore>((set) => ({
   },
 
   stopExecution: async () => {
-    await window.keyflow.engine.call('debug_stop', {});
+    await window.keyflow.engine.call('debug_stop', { macro_id: get().macroId });
   },
 }));

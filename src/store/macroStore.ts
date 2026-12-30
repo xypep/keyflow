@@ -52,7 +52,8 @@ interface MacroStore {
   selectedMacroId: string | null
   selectedGroupId: string | null
   expandedActionId: string | null
-  runningMacroId: string | null
+  /** Macros the engine is executing, started by hand or by a trigger */
+  runningMacroIds: string[]
   actionStatuses: Record<string, 'pending' | 'running' | 'done' | 'error'>
   copiedAction: MacroAction | null
   undoStack: Macro[][]
@@ -84,7 +85,7 @@ interface MacroStore {
   moveActionDeep: (macroId: string, actionId: string, targetContainerId: string, targetSlot: ActionLocation['slot'], targetIndex: number) => void
   addActionToContainer: (macroId: string, action: MacroAction, containerId: string, slot: ActionLocation['slot'], index: number) => void
   setExpandedAction: (actionId: string | null) => void
-  setRunningMacro: (macroId: string | null) => void
+  setMacroRunning: (macroId: string, running: boolean) => void
   setActionStatus: (actionId: string, status: 'pending' | 'running' | 'done' | 'error') => void
   clearActionStatuses: () => void
   copyAction: (action: MacroAction) => void
@@ -315,7 +316,7 @@ export const useMacroStore = create<MacroStore>((set, get) => ({
   selectedMacroId: 'demo-1',
   selectedGroupId: 'default',
   expandedActionId: null,
-  runningMacroId: null,
+  runningMacroIds: [],
   actionStatuses: {},
   copiedAction: null,
   undoStack: [],
@@ -513,7 +514,10 @@ export const useMacroStore = create<MacroStore>((set, get) => ({
 
   setExpandedAction: (actionId) => set({ expandedActionId: actionId }),
 
-  setRunningMacro: (macroId) => set({ runningMacroId: macroId }),
+  setMacroRunning: (macroId, running) => set((state) => {
+    const others = state.runningMacroIds.filter((id) => id !== macroId)
+    return { runningMacroIds: running ? [...others, macroId] : others }
+  }),
 
   setActionStatus: (actionId, status) => set((state) => ({
     actionStatuses: { ...state.actionStatuses, [actionId]: status },

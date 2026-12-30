@@ -1,18 +1,16 @@
 use std::fs;
 use std::path::Path;
+#[cfg(windows)]
 use std::process::Command;
+#[cfg(windows)]
+use crate::process::{ps_escape, CommandRunner};
 
 /// Open a file or folder with the default application
 pub fn open_file(path: &str) -> Result<(), String> {
     eprintln!("[FileOps] Opening: {}", path);
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        Command::new("cmd")
-            .args(["/C", "start", "", path])
-            .creation_flags(0x08000000) // CREATE_NO_WINDOW
-            .spawn()
-            .map_err(|e| format!("Failed to open file: {}", e))?;
+        crate::process::shell_open(path).map_err(|e| format!("Failed to open file: {}", e))?;
     }
     Ok(())
 }
@@ -60,12 +58,12 @@ pub fn trash_file(path: &str) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         let script = format!(
             "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{}', 'OnlyErrorDialogs', 'SendToRecycleBin')",
-            path.replace('\'', "''")
+            ps_escape(path)
         );
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to trash file: {}", e))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -208,7 +206,7 @@ pub fn reveal_file(path: &str) -> Result<(), String> {
         Command::new("explorer.exe")
             .args(["/select,", path])
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn_detached()
             .map_err(|e| format!("Failed to reveal file: {}", e))?;
     }
 

@@ -7,6 +7,10 @@ use serde_json::json;
 use crate::ipc::{RpcEvent, serialize_event};
 use super::{Action, MacroDefinition, ExecError, dispatch_action};
 use super::prompt_state::PromptState;
+use super::runner::RunOutcome;
+use super::{template, TokenScope};
+use crate::cancel;
+use std::time::Duration;
 
 /// Debug commands from Electron
 #[derive(Debug, Clone, PartialEq)]
@@ -39,16 +43,25 @@ impl DebugState {
         self.cvar.notify_one();
     }
 
+    /// Forget what is left of an earlier session
+    pub fn reset(&self) {
+        *self.command.lock().unwrap() = None;
+        self.running.store(true, Ordering::SeqCst);
+    }
+
     /// Wait for a debug command (called from executor thread)
     fn wait_for_command(&self) -> DebugCommand {
         let mut guard = self.command.lock().unwrap();
-        while guard.is_none() {
-            if !self.running.load(Ordering::Relaxed) {
+        loop {
+            if !self.running.load(Ordering::SeqCst) || cancel::is_cancelled() {
                 return DebugCommand::Stop;
             }
-            guard = self.cvar.wait(guard).unwrap();
+            if let Some(command) = guard.take() {
+                return command;
+            }
+            // Wakes up regularly to look at the cancel flag
+            guard = self.cvar.wait_timeout(guard, Duration::from_millis(50)).unwrap().0;
         }
-        guard.take().unwrap()
     }
 }
 
@@ -57,17 +70,15 @@ pub fn debug_execute_macro(
     macro_def: &MacroDefinition,
     stdout: &mut impl Write,
     debug_state: &Arc<DebugState>,
-) -> Result<(), String> {
+    prompt_state: &Arc<PromptState>,
+) -> RunOutcome {
+    let _token = TokenScope::enter(macro_def);
     eprintln!("[DebugExecutor] Starting debug of '{}' ({} actions)", macro_def.name, macro_def.actions.len());
 
     let mut vars: HashMap<String, String> = HashMap::new();
     for v in &macro_def.variables {
         vars.insert(v.name.clone(), v.value.clone());
     }
-
-    // Debug mode uses a standalone prompt state (prompts will block until
-    // the main IPC thread's prompt_response handler unblocks them)
-    let prompt_state = Arc::new(PromptState::new());
 
     // Emit initial debug state
     emit_event(stdout, "debug_started", json!({
@@ -77,14 +88,14 @@ pub fn debug_execute_macro(
 
     let mut continuing = false;
 
-    match debug_action_list(&macro_def.actions, &mut vars, stdout, debug_state, &mut continuing, &prompt_state) {
+    match debug_action_list(&macro_def.actions, &mut vars, stdout, debug_state, &mut continuing, prompt_state) {
         Ok(_) => {
             emit_event(stdout, "debug_finished", json!({
                 "macro_id": macro_def.id,
                 "success": true,
                 "variables": vars_to_json(&vars),
             }));
-            Ok(())
+            RunOutcome::Completed
         }
         Err(ExecError::Cancelled) => {
             emit_event(stdout, "debug_finished", json!({
@@ -93,7 +104,7 @@ pub fn debug_execute_macro(
                 "cancelled": true,
                 "variables": vars_to_json(&vars),
             }));
-            Ok(())
+            RunOutcome::Cancelled
         }
         Err(ExecError::Break) | Err(ExecError::Continue) => {
             emit_event(stdout, "debug_finished", json!({
@@ -102,7 +113,7 @@ pub fn debug_execute_macro(
                 "error": "Break/Continue used outside of loop",
                 "variables": vars_to_json(&vars),
             }));
-            Err("Break/Continue used outside of loop".to_string())
+            RunOutcome::Failed("Break/Continue used outside of loop".to_string())
         }
         Err(ExecError::ActionError(e)) => {
             emit_event(stdout, "debug_finished", json!({
@@ -111,7 +122,7 @@ pub fn debug_execute_macro(
                 "error": e,
                 "variables": vars_to_json(&vars),
             }));
-            Err(e)
+            RunOutcome::Failed(e)
         }
     }
 }
@@ -125,6 +136,7 @@ fn debug_action_list(
     continuing: &mut bool,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
+    super::check_cancelled()?;
     for (index, action) in actions.iter().enumerate() {
         debug_action(action, index, vars, stdout, debug_state, continuing, prompt_state)?;
     }
@@ -226,10 +238,11 @@ fn debug_control_flow(
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     let map_err = |e: String| ExecError::ActionError(e);
+    let params = &template::resolve_params(&action.action_type, &action.params, vars);
 
     match action.action_type.as_str() {
         "if_then_else" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(json!({"type": "true"}));
             let result = super::actions::control_flow::evaluate_condition(&condition, vars)
@@ -242,8 +255,8 @@ fn debug_control_flow(
             Ok(())
         }
         "repeat" => {
-            let count = super::get_i64(&action.params, "count", 1) as u64;
-            let var_name = super::get_str(&action.params, "variable", "");
+            let count = super::get_i64(params, "count", 1).max(0) as u64;
+            let var_name = super::get_str(params, "variable", "");
             for i in 0..count {
                 if !var_name.is_empty() {
                     vars.insert(var_name.to_string(), (i + 1).to_string());
@@ -253,10 +266,10 @@ fn debug_control_flow(
             Ok(())
         }
         "while_loop" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(json!({"type": "true"}));
-            let max_iter = super::get_i64(&action.params, "maxIterations", 100) as u64;
+            let max_iter = super::get_i64(params, "maxIterations", 100).max(0) as u64;
             let mut iter = 0;
             while iter < max_iter {
                 let result = super::actions::control_flow::evaluate_condition(&condition, vars)
@@ -268,10 +281,10 @@ fn debug_control_flow(
             Ok(())
         }
         "until_loop" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(json!({"type": "true"}));
-            let max_iter = super::get_i64(&action.params, "maxIterations", 100) as u64;
+            let max_iter = super::get_i64(params, "maxIterations", 100).max(0) as u64;
             let mut iter = 0;
             loop {
                 debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)?;
@@ -283,9 +296,9 @@ fn debug_control_flow(
             Ok(())
         }
         "for_each" => {
-            let source = super::get_str(&action.params, "source", "lines");
-            let value = super::get_str(&action.params, "value", "");
-            let var_name = super::get_str(&action.params, "variable", "item");
+            let source = super::get_str(params, "source", "lines");
+            let value = super::get_str(params, "value", "");
+            let var_name = super::get_str(params, "variable", "item");
             let items = super::actions::control_flow::get_for_each_items(source, value)
                 .map_err(map_err)?;
             for item in &items {
@@ -311,9 +324,9 @@ fn debug_control_flow(
             debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)
         }
         "switch_case" => {
-            let var_name = super::get_str(&action.params, "variable", "");
+            let var_name = super::get_str(params, "variable", "");
             let var_val = vars.get(var_name).cloned().unwrap_or_default();
-            let cases = action.params.get("cases")
+            let cases = params.get("cases")
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();

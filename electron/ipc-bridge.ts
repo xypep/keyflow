@@ -64,8 +64,10 @@ export class RustBridge extends EventEmitter {
       return
     }
 
-    this.process.stdout?.on('data', (chunk: Buffer) => {
-      this.buffer += chunk.toString('utf-8')
+    // Decodes characters that are split between two chunks
+    this.process.stdout?.setEncoding('utf-8')
+    this.process.stdout?.on('data', (chunk: string) => {
+      this.buffer += chunk
       this.processBuffer()
     })
 
@@ -81,6 +83,7 @@ export class RustBridge extends EventEmitter {
         reject(new Error(`Engine exited with code ${code}`))
         this.pending.delete(id)
       }
+      this.emit('engine-event', { event: 'engine_exited', data: { code } })
     })
 
     this.process.on('error', (err) => {
@@ -153,10 +156,13 @@ export class RustBridge extends EventEmitter {
     })
   }
 
+  /** The engine ends itself when its input closes, after releasing all keys. */
   stop(): void {
-    if (this.process) {
-      this.process.kill()
+    const engine = this.process
+    if (engine) {
       this.process = null
+      engine.stdin?.end()
+      setTimeout(() => engine.kill(), 5000).unref()
     }
   }
 

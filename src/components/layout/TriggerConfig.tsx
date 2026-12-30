@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from 'react'
 import { useMacroStore, MacroTrigger } from '../../store/macroStore'
+import { triggerKey, useTriggerStatusStore } from '../../store/triggerStatusStore'
 import { theme } from '../../styles/theme'
 
 let triggerIdCounter = 1
@@ -141,6 +142,7 @@ function TriggerRow({ trigger, macroId, onUpdate, onRemove }: {
 }) {
   const [expanded, setExpanded] = useState(false)
   const label = TRIGGER_TYPES.find((t) => t.value === trigger.type)?.label || trigger.type
+  const error = useTriggerStatusStore((s) => s.errors[triggerKey(macroId, trigger.id)])
 
   return (
     <div style={{
@@ -184,6 +186,12 @@ function TriggerRow({ trigger, macroId, onUpdate, onRemove }: {
           x
         </button>
       </div>
+
+      {error && (
+        <div style={{ padding: '0 8px 5px 22px', color: theme.error, fontSize: '11px' }}>
+          Not active: {error}
+        </div>
+      )}
 
       {/* Trigger config (expanded) */}
       {expanded && (

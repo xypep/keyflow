@@ -3,10 +3,18 @@ use std::sync::mpsc::Sender;
 use std::thread;
 
 #[cfg(windows)]
-use winapi::um::winuser::{
-    RegisterHotKey, UnregisterHotKey, MSG,
-    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MOD_NOREPEAT,
-};
+use winapi::um::winuser::{RegisterHotKey, UnregisterHotKey, MSG};
+#[cfg(windows)]
+use winapi::um::errhandlingapi::GetLastError;
+#[cfg(windows)]
+use winapi::shared::winerror::ERROR_HOTKEY_ALREADY_REGISTERED;
+
+// Values from winuser.h, written out so that this file also builds elsewhere
+const MOD_ALT: u32 = 0x0001;
+const MOD_CONTROL: u32 = 0x0002;
+const MOD_SHIFT: u32 = 0x0004;
+const MOD_WIN: u32 = 0x0008;
+const MOD_NOREPEAT: u32 = 0x4000;
 
 /// A registered global hotkey
 #[derive(Debug, Clone)]
@@ -27,13 +35,13 @@ pub struct HotkeyEvent {
 
 /// Maps modifier strings to Win32 flags
 fn modifier_flags(modifiers: &[String]) -> u32 {
-    let mut flags: u32 = MOD_NOREPEAT as u32;
+    let mut flags: u32 = MOD_NOREPEAT;
     for m in modifiers {
         match m.to_lowercase().as_str() {
-            "ctrl" | "control" => flags |= MOD_CONTROL as u32,
-            "alt" => flags |= MOD_ALT as u32,
-            "shift" => flags |= MOD_SHIFT as u32,
-            "win" | "super" | "meta" => flags |= MOD_WIN as u32,
+            "ctrl" | "control" => flags |= MOD_CONTROL,
+            "alt" => flags |= MOD_ALT,
+            "shift" => flags |= MOD_SHIFT,
+            "win" | "super" | "meta" => flags |= MOD_WIN,
             _ => {}
         }
     }
@@ -102,7 +110,8 @@ pub struct HotkeyListener {
 }
 
 enum HotkeyCommand {
-    Register(i32, u32, u32, HotkeyBinding), // id, modifiers, vk, binding
+    /// id, modifiers, vk, binding, answer from the thread
+    Register(i32, u32, u32, HotkeyBinding, Sender<Result<(), String>>),
     Unregister(i32),
     Stop,
 }
@@ -156,27 +165,14 @@ impl HotkeyListener {
             modifiers: modifiers.to_vec(),
         };
 
-        self.bindings.insert(id, binding.clone());
-
-        // Send register command to the listener thread
-        if let Some(ref sender) = self.sender {
-            let _ = sender.send(HotkeyCommand::Register(id, mod_flags, vk, binding));
-        } else {
-            // Thread not started yet — register directly
-            #[cfg(windows)]
-            unsafe {
-                let result = RegisterHotKey(
-                    std::ptr::null_mut(),
-                    id,
-                    mod_flags,
-                    vk,
-                );
-                if result == 0 {
-                    self.bindings.remove(&id);
-                    return Err(format!("Failed to register hotkey (id={})", id));
-                }
-            }
-        }
+        // The listener thread owns the hotkeys, wait for its answer
+        let sender = self.sender.as_ref().ok_or("Hotkey listener is not running")?;
+        let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+        sender.send(HotkeyCommand::Register(id, mod_flags, vk, binding.clone(), reply_tx))
+            .map_err(|_| "Hotkey listener has stopped")?;
+        reply_rx.recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|_| "Hotkey listener does not answer")??;
+        self.bindings.insert(id, binding);
 
         eprintln!("[Triggers] Registered hotkey id={} key={} mods={:?}", id, key, modifiers);
         Ok(id)
@@ -201,12 +197,19 @@ impl HotkeyListener {
         Ok(())
     }
 
-    /// Unregister all hotkeys for a given macro
-    pub fn unregister_for_macro(&mut self, macro_id: &str) {
+    /// Unregister the hotkeys of a macro, or only that of one trigger
+    pub fn unregister_for_macro(&mut self, macro_id: &str, trigger_id: Option<&str>) {
         let ids: Vec<i32> = self.bindings.iter()
-            .filter(|(_, b)| b.macro_id == macro_id)
+            .filter(|(_, b)| b.macro_id == macro_id && trigger_id.map_or(true, |t| t == b.trigger_id))
             .map(|(id, _)| *id)
             .collect();
+        for id in ids {
+            let _ = self.unregister(id);
+        }
+    }
+
+    pub fn unregister_all(&mut self) {
+        let ids: Vec<i32> = self.bindings.keys().copied().collect();
         for id in ids {
             let _ = self.unregister(id);
         }
@@ -231,10 +234,6 @@ impl HotkeyListener {
         }
         eprintln!("[Triggers] Hotkey listener stopped");
     }
-
-    pub fn get_binding(&self, id: i32) -> Option<&HotkeyBinding> {
-        self.bindings.get(&id)
-    }
 }
 
 /// Message loop that listens for hotkey events on Windows
@@ -250,15 +249,20 @@ fn hotkey_message_loop(
         // Check for commands (non-blocking)
         while let Ok(cmd) = cmd_rx.try_recv() {
             match cmd {
-                HotkeyCommand::Register(id, modifiers, vk, binding) => unsafe {
-                    let result = RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk);
-                    if result == 0 {
-                        eprintln!("[Triggers] Failed to register hotkey id={}", id);
-                    } else {
+                HotkeyCommand::Register(id, modifiers, vk, binding, reply) => {
+                    let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers, vk) } != 0;
+                    let result = if ok {
                         // Insert binding into thread-local map so WM_HOTKEY can look it up
                         bindings.insert(id, binding);
-                    }
-                },
+                        Ok(())
+                    } else {
+                        Err(match unsafe { GetLastError() } {
+                            ERROR_HOTKEY_ALREADY_REGISTERED => "The key combination is already in use".to_string(),
+                            code => format!("Windows does not accept the hotkey (error {})", code),
+                        })
+                    };
+                    let _ = reply.send(result);
+                }
                 HotkeyCommand::Unregister(id) => unsafe {
                     UnregisterHotKey(std::ptr::null_mut(), id);
                     bindings.remove(&id);

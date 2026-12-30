@@ -1,4 +1,7 @@
+#[cfg(windows)]
 use std::process::Command;
+#[cfg(windows)]
+use crate::process::{ps_escape, CommandRunner};
 
 /// Activate (bring to foreground) an application by name
 pub fn activate_app(app_name: &str) -> Result<(), String> {
@@ -23,12 +26,7 @@ pub fn activate_app(app_name: &str) -> Result<(), String> {
         }
 
         // Fallback: try starting the app
-        use std::os::windows::process::CommandExt;
-        Command::new("cmd")
-            .args(["/C", "start", "", app_name])
-            .creation_flags(0x08000000)
-            .spawn()
-            .map_err(|e| format!("Failed to activate app: {}", e))?;
+        crate::process::shell_open(app_name).map_err(|e| format!("Failed to activate app: {}", e))?;
     }
     Ok(())
 }
@@ -47,7 +45,7 @@ pub fn quit_app(app_name: &str, force: bool) -> Result<(), String> {
         let output = Command::new("taskkill")
             .args(&args)
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to quit app: {}", e))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -95,7 +93,7 @@ pub fn system_power(action: &str) -> Result<(), String> {
                 Command::new("rundll32.exe")
                     .args(["powrprof.dll,SetSuspendState", "0,1,0"])
                     .creation_flags(0x08000000)
-                    .spawn()
+                    .spawn_detached()
                     .map_err(|e| format!("Failed to sleep: {}", e))?;
                 return Ok(());
             }
@@ -105,7 +103,7 @@ pub fn system_power(action: &str) -> Result<(), String> {
                 Command::new("rundll32.exe")
                     .args(["user32.dll,LockWorkStation"])
                     .creation_flags(0x08000000)
-                    .spawn()
+                    .spawn_detached()
                     .map_err(|e| format!("Failed to lock: {}", e))?;
                 return Ok(());
             }
@@ -114,7 +112,7 @@ pub fn system_power(action: &str) -> Result<(), String> {
         Command::new("shutdown")
             .args(&args)
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn_detached()
             .map_err(|e| format!("Failed to {}: {}", action, e))?;
     }
     Ok(())
@@ -187,7 +185,7 @@ public class Audio {{
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to set volume: {}", e))?;
 
         if !output.status.success() {
@@ -212,7 +210,7 @@ pub fn set_brightness(level: i64) -> Result<(), String> {
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to set brightness: {}", e))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -231,7 +229,7 @@ pub fn restart_computer() -> Result<(), String> {
         Command::new("shutdown")
             .args(["/r", "/t", "0"])
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn_detached()
             .map_err(|e| format!("Failed to restart: {}", e))?;
     }
     Ok(())
@@ -246,7 +244,7 @@ pub fn shut_down_computer() -> Result<(), String> {
         Command::new("shutdown")
             .args(["/s", "/t", "0"])
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn_detached()
             .map_err(|e| format!("Failed to shut down: {}", e))?;
     }
     Ok(())
@@ -261,7 +259,7 @@ pub fn log_out() -> Result<(), String> {
         Command::new("shutdown")
             .args(["/l"])
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn_detached()
             .map_err(|e| format!("Failed to log out: {}", e))?;
     }
     Ok(())
@@ -323,7 +321,7 @@ public class AudioToggle {
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to toggle mute: {}", e))?;
 
         if !output.status.success() {
@@ -433,7 +431,7 @@ pub fn set_dark_mode(enabled: bool) -> Result<(), String> {
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to set dark mode: {}", e))?;
 
         if !output.status.success() {
@@ -493,12 +491,12 @@ pub fn play_sound(path: &str) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         let script = format!(
             "(New-Object Media.SoundPlayer '{}').PlaySync()",
-            path.replace('\'', "''")
+            ps_escape(path)
         );
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to play sound: {}", e))?;
 
         if !output.status.success() {
@@ -572,7 +570,7 @@ public class Display {{
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to set resolution: {}", e))?;
 
         if !output.status.success() {
@@ -632,7 +630,7 @@ pub fn quit_all_apps(exclusions: &[String]) -> Result<(), String> {
         let output = Command::new("tasklist")
             .args(["/FO", "CSV", "/NH"])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to list processes: {}", e))?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -673,7 +671,7 @@ pub fn quit_all_apps(exclusions: &[String]) -> Result<(), String> {
                 let _ = Command::new("taskkill")
                     .args(["/F", "/IM", &name])
                     .creation_flags(0x08000000)
-                    .output();
+                    .output_cancellable();
             }
         }
 

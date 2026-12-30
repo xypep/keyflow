@@ -159,6 +159,7 @@ function MoveClickMouseConfig({ action, onChange }: ActionConfigProps) {
           >
             <option value="single">Single</option>
             <option value="double">Double</option>
+            <option value="none">Move only</option>
           </select>
         </div>
       </div>

@@ -1,7 +1,7 @@
+use crate::cancel;
 use crate::input::mouse;
 use crate::input::keyboard;
 use serde::{Deserialize, Serialize};
-use std::thread;
 use std::time::Duration;
 
 /// Discrete action that the agent can take
@@ -60,6 +60,7 @@ impl ActionSpace {
 
 /// Execute a single agent action using the existing input module
 pub fn execute_action(action: &AgentAction) -> Result<(), String> {
+    cancel::check()?;
     match action {
         AgentAction::MouseClick { x, y, button } => {
             match button {
@@ -85,9 +86,33 @@ pub fn execute_action(action: &AgentAction) -> Result<(), String> {
             Ok(())
         }
         AgentAction::Delay { ms } => {
-            thread::sleep(Duration::from_millis(*ms));
-            Ok(())
+            cancel::sleep(Duration::from_millis(*ms))
         }
         AgentAction::Noop => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cancel::CancelToken;
+    use std::time::Instant;
+
+    #[test]
+    fn a_cancelled_agent_does_nothing_more() {
+        let token = CancelToken::new();
+        let _scope = cancel::enter(token.clone());
+        let stopper = std::thread::spawn({
+            let token = token.clone();
+            move || {
+                std::thread::sleep(Duration::from_millis(50));
+                token.cancel();
+            }
+        });
+        let start = Instant::now();
+        assert!(execute_action(&AgentAction::Delay { ms: 60_000 }).is_err());
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(execute_action(&AgentAction::MouseMove { x: 0, y: 0 }).is_err());
+        stopper.join().unwrap();
     }
 }

@@ -194,3 +194,67 @@ pub fn normalize_neg1_1(input: &Array1<f32>) -> Array1<f32> {
     }
     input.mapv(|v| 2.0 * (v - min) / range - 1.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ndarray::{array, Array};
+
+    #[test]
+    fn shapes_and_lengths() {
+        let t = Tensor::zeros_2d(2, 3);
+        assert_eq!((t.shape(), t.len()), (vec![2, 3], 6));
+        assert!(t.as_slice().iter().all(|v| *v == 0.0));
+        assert_eq!(Tensor::zeros_1d(4).shape(), [4]);
+        let t4 = Tensor::D4(Array::from_shape_fn((1, 2, 2, 2), |(_, c, y, x)| (c * 4 + y * 2 + x) as f32));
+        assert_eq!(t4.flatten().as_slice(), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
+        assert_eq!(Tensor::D2(array![[1.0, 2.0], [3.0, 4.0]]).flatten().as_slice(), [1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "not 1D")]
+    fn wrong_dimension_panics() {
+        Tensor::zeros_2d(1, 1).as_1d();
+    }
+
+    #[test]
+    fn initial_weights_stay_in_range_and_differ() {
+        for (tensor, limit) in [
+            (Tensor::xavier_2d(50, 30), (6.0f32 / 80.0).sqrt()),
+            (Tensor::he_2d(50, 30), (2.0f32 / 50.0).sqrt()),
+        ] {
+            let values = tensor.as_slice();
+            assert!(values.iter().all(|v| v.abs() <= limit));
+            let mean = values.iter().sum::<f32>() / values.len() as f32;
+            assert!(mean.abs() < limit / 5.0, "mean {mean}");
+            assert!(values.iter().any(|v| *v != values[0]));
+        }
+    }
+
+    #[test]
+    fn grayscale_uses_bgra_order() {
+        let blue_green_red_white = [255, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 255, 255, 255, 0];
+        let gray = bgra_to_grayscale(&blue_green_red_white, 2, 2);
+        for (value, expected) in gray.iter().zip([0.114, 0.587, 0.299, 1.0]) {
+            assert!((value - expected).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn resize() {
+        let image = array![[0.0, 1.0], [2.0, 3.0]];
+        assert_eq!(resize_2d(&image, 2, 2), image);
+        assert_eq!(resize_2d(&image, 1, 1), array![[0.0]]);
+        let large = resize_2d(&image, 4, 4);
+        assert_eq!(large.row(0).to_vec(), [0.0, 0.5, 1.0, 1.0]);
+        assert_eq!(large.column(0).to_vec(), [0.0, 1.0, 2.0, 2.0]);
+    }
+
+    #[test]
+    fn normalizing() {
+        let v = array![2.0, 4.0, 6.0];
+        assert_eq!(normalize_01(&v), array![0.0, 0.5, 1.0]);
+        assert_eq!(normalize_neg1_1(&v), array![-1.0, 0.0, 1.0]);
+        assert_eq!(normalize_01(&array![5.0, 5.0]), array![0.0, 0.0]);
+    }
+}

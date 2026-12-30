@@ -2,6 +2,7 @@ import React from 'react';
 import { useDebugStore } from '../../store/debugStore';
 import { useMacroStore } from '../../store/macroStore';
 import { theme } from '../../styles/theme';
+import { buildMacroPayload } from '../../services/macroRunner';
 
 const DEBUG_TINT = '#F6EBC9';
 const DEBUG_BORDER = '#E0C878';
@@ -16,9 +17,10 @@ export const DebugToolbar: React.FC = () => {
     const debugStore = useDebugStore.getState();
     debugStore.startDebug(selectedMacro.id);
     try {
-      await window.keyflow.engine.call('debug_macro', { macro: selectedMacro });
+      await window.keyflow.engine.call('debug_macro', { macro: buildMacroPayload(selectedMacro) });
     } catch (e: any) {
       console.error('[Debug] Error:', e);
+      debugStore.stopDebug();
     }
   };
 

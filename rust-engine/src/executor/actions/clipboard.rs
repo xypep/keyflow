@@ -205,7 +205,7 @@ pub fn named_clipboard_restore(name: &str) -> Result<(), String> {
 
 /// Search and replace text on the clipboard
 pub fn search_replace_clipboard(search: &str, replace: &str, is_regex: bool) -> Result<(), String> {
-    eprintln!("[Clipboard] Search/Replace: '{}' -> '{}' (regex={})", search, replace, is_regex);
+    eprintln!("[Clipboard] Search/Replace (regex={})", is_regex);
     let text = get_clipboard_text()?;
 
     let result = if is_regex {

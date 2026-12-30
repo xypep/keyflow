@@ -1,16 +1,15 @@
+use crate::logging::{brief, brief_url};
+#[cfg(windows)]
+use crate::process::{ps_escape, CommandRunner};
+#[cfg(windows)]
 use std::process::Command;
 
 /// Open a URL in the default browser
 pub fn open_url(url: &str) -> Result<(), String> {
-    eprintln!("[Web] Opening URL: {}", url);
+    eprintln!("[Web] Opening URL: {}", brief_url(url));
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .creation_flags(0x08000000)
-            .spawn()
-            .map_err(|e| format!("Failed to open URL: {}", e))?;
+        crate::process::shell_open(url).map_err(|e| format!("Failed to open URL: {}", e))?;
     }
     Ok(())
 }
@@ -58,7 +57,7 @@ pub fn get_url_from_browser() -> Result<String, String> {
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("Failed to get browser URL: {}", e))?;
 
         let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -72,15 +71,15 @@ pub fn get_url_from_browser() -> Result<String, String> {
 /// Make an HTTP request and return the response body.
 /// Uses PowerShell Invoke-WebRequest since we don't have the reqwest crate.
 pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Result<String, String> {
-    eprintln!("[Web] HTTP {} {}", method, url);
+    eprintln!("[Web] HTTP {} {}", method, brief_url(url));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
 
         let mut script = format!(
             "$ProgressPreference = 'SilentlyContinue'; $params = @{{ Uri = '{}'; Method = '{}'; UseBasicParsing = $true }}; ",
-            url.replace('\'', "''"),
-            method.replace('\'', "''")
+            ps_escape(url),
+            ps_escape(method)
         );
 
         // Parse headers (format: "Key: Value\nKey2: Value2")
@@ -90,8 +89,8 @@ pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Resul
                 if let Some((key, val)) = line.split_once(':') {
                     script.push_str(&format!(
                         "$hdrs['{}'] = '{}'; ",
-                        key.trim().replace('\'', "''"),
-                        val.trim().replace('\'', "''")
+                        ps_escape(key.trim()),
+                        ps_escape(val.trim())
                     ));
                 }
             }
@@ -102,7 +101,7 @@ pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Resul
         if !body.is_empty() {
             script.push_str(&format!(
                 "$params['Body'] = '{}'; ",
-                body.replace('\'', "''")
+                ps_escape(body)
             ));
         }
 
@@ -111,7 +110,7 @@ pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Resul
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(0x08000000)
-            .output()
+            .output_cancellable()
             .map_err(|e| format!("HTTP request failed: {}", e))?;
 
         if !output.status.success() {
@@ -132,14 +131,9 @@ pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Resul
 
 /// Open the default browser with a search query for the specified engine
 pub fn search_the_web(query: &str, engine: &str) -> Result<(), String> {
-    eprintln!("[Web] Searching '{}' on {}", query, engine);
+    eprintln!("[Web] Searching {} on {}", brief(query), engine);
 
-    // URL-encode the query (simple percent encoding)
-    let encoded: String = query.chars().map(|c| match c {
-        ' ' => "+".to_string(),
-        c if c.is_ascii_alphanumeric() || "-_.~".contains(c) => c.to_string(),
-        c => format!("%{:02X}", c as u32),
-    }).collect();
+    let encoded = super::variables::url_encode(query);
 
     let search_url = match engine.to_lowercase().as_str() {
         "google" => format!("https://www.google.com/search?q={}", encoded),

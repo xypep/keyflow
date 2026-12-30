@@ -2,6 +2,8 @@ pub mod actions;
 pub mod debug_executor;
 pub mod test_executor;
 pub mod prompt_state;
+pub mod runner;
+pub mod template;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -9,12 +11,15 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
+use std::time::Duration;
 
+use crate::cancel;
 use crate::ipc::{RpcEvent, serialize_event};
 use prompt_state::PromptState;
+use runner::RunOutcome;
 
-/// Thread-local Telegram bot token, set at macro execution start
 thread_local! {
+    /// Telegram bot token, set at macro execution start
     static TELEGRAM_TOKEN: RefCell<Option<String>> = RefCell::new(None);
 }
 
@@ -84,51 +89,40 @@ impl ExecError {
     }
 }
 
-/// Execute a full macro, emitting events for each action
-pub fn execute_macro(macro_def: &MacroDefinition, stdout: &mut impl Write, prompt_state: &Arc<PromptState>) -> Result<(), String> {
-    eprintln!("[Executor] Running macro '{}' ({} actions)", macro_def.name, macro_def.actions.len());
+/// Provides the bot token to the actions of the current thread
+pub struct TokenScope(());
 
-    // Make the Telegram token available to action handlers via thread-local
-    TELEGRAM_TOKEN.with(|t| {
-        *t.borrow_mut() = macro_def.telegram_bot_token.clone();
-    });
+impl TokenScope {
+    pub fn enter(macro_def: &MacroDefinition) -> Self {
+        let token = macro_def.telegram_bot_token.clone();
+        TELEGRAM_TOKEN.with(|t| *t.borrow_mut() = token);
+        TokenScope(())
+    }
+}
+
+impl Drop for TokenScope {
+    fn drop(&mut self) {
+        TELEGRAM_TOKEN.with(|t| *t.borrow_mut() = None);
+    }
+}
+
+/// Execute a full macro, emitting events for each action. The caller reports
+/// the outcome.
+pub fn execute_macro(macro_def: &MacroDefinition, stdout: &mut impl Write, prompt_state: &Arc<PromptState>) -> RunOutcome {
+    eprintln!("[Executor] Running macro '{}' ({} actions)", macro_def.name, macro_def.actions.len());
+    let _token = TokenScope::enter(macro_def);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     for v in &macro_def.variables {
         vars.insert(v.name.clone(), v.value.clone());
     }
 
-    let result = match execute_action_list(&macro_def.actions, &mut vars, stdout, prompt_state) {
-        Ok(_) => {
-            emit_event(stdout, "execution_complete", serde_json::json!({
-                "macro_id": macro_def.id,
-                "success": true,
-            }));
-            Ok(())
-        }
-        Err(ExecError::Cancelled) => {
-            emit_event(stdout, "execution_complete", serde_json::json!({
-                "macro_id": macro_def.id,
-                "success": true,
-                "cancelled": true,
-            }));
-            Ok(())
-        }
-        Err(ExecError::Break) | Err(ExecError::Continue) => {
-            // Break/Continue at top level is a no-op (not inside a loop)
-            emit_event(stdout, "execution_complete", serde_json::json!({
-                "macro_id": macro_def.id,
-                "success": true,
-            }));
-            Ok(())
-        }
-        Err(ExecError::ActionError(e)) => Err(e),
-    };
-
-    // Clear the token after execution
-    TELEGRAM_TOKEN.with(|t| { *t.borrow_mut() = None; });
-
-    result
+    match execute_action_list(&macro_def.actions, &mut vars, stdout, prompt_state) {
+        // Break/Continue at top level is a no-op (not inside a loop)
+        Ok(_) | Err(ExecError::Break) | Err(ExecError::Continue) => RunOutcome::Completed,
+        Err(ExecError::Cancelled) => RunOutcome::Cancelled,
+        Err(ExecError::ActionError(e)) => RunOutcome::Failed(e),
+    }
 }
 
 /// Execute a list of actions sequentially
@@ -138,6 +132,8 @@ pub fn execute_action_list(
     stdout: &mut impl Write,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
+    // Also ends loops with an empty body
+    check_cancelled()?;
     for action in actions {
         execute_action(action, vars, stdout, prompt_state)?;
     }
@@ -193,9 +189,56 @@ fn execute_action(
     result
 }
 
-/// Dispatch to the correct action handler
+/// Execute one action. The single entry point for normal, debug and test runs:
+/// checks for cancellation and fills in variables.
 pub fn dispatch_action(
     action: &Action,
+    vars: &mut HashMap<String, String>,
+    stdout: &mut impl Write,
+    prompt_state: &Arc<PromptState>,
+) -> Result<(), ExecError> {
+    check_cancelled()?;
+    let params = template::resolve_params(&action.action_type, &action.params, vars);
+    match run_action(action, &params, vars, stdout, prompt_state) {
+        // An action that was interrupted reports an error of its own
+        Err(ExecError::ActionError(_)) if cancel::is_cancelled() => Err(ExecError::Cancelled),
+        result => result,
+    }
+}
+
+fn check_cancelled() -> Result<(), ExecError> {
+    if cancel::is_cancelled() { Err(ExecError::Cancelled) } else { Ok(()) }
+}
+
+/// Sleep that ends early when the macro is cancelled
+pub(crate) fn sleep_ms(ms: u64) -> Result<(), ExecError> {
+    cancel::sleep(Duration::from_millis(ms)).map_err(|_| ExecError::Cancelled)
+}
+
+/// Show a dialog in the user interface and wait for the answer
+fn ask(
+    stdout: &mut impl Write,
+    prompt_state: &Arc<PromptState>,
+    mut request: Value,
+) -> Result<String, ExecError> {
+    let id = prompt_state.open();
+    request["prompt_id"] = id.into();
+    emit_event(stdout, "prompt_request", request);
+    match prompt_state.wait_for_response(id) {
+        Some(answer) if !answer.cancelled => Ok(answer.value),
+        Some(_) => Err(ExecError::Cancelled),
+        None => {
+            // The macro was stopped, close the dialog
+            emit_event(stdout, "prompt_closed", serde_json::json!({ "prompt_id": id }));
+            Err(ExecError::Cancelled)
+        }
+    }
+}
+
+/// Dispatch to the correct action handler
+fn run_action(
+    action: &Action,
+    params: &Value,
     vars: &mut HashMap<String, String>,
     stdout: &mut impl Write,
     prompt_state: &Arc<PromptState>,
@@ -208,61 +251,61 @@ pub fn dispatch_action(
         "cut" => actions::clipboard::cut().map_err(map_err),
         "paste" => actions::clipboard::paste().map_err(map_err),
         "set_clipboard_text" => {
-            let text = get_str(&action.params, "text", "");
+            let text = get_str(params, "text", "");
             actions::clipboard::set_clipboard_text(text).map_err(map_err)
         }
         "filter_clipboard" => {
-            let filter = get_str(&action.params, "filter", "uppercase");
+            let filter = get_str(params, "filter", "uppercase");
             actions::clipboard::filter_clipboard(filter).map_err(map_err)
         }
         "named_clipboard_save" => {
-            let name = get_str(&action.params, "clipboardName", "");
+            let name = get_str(params, "clipboardName", "");
             actions::clipboard::named_clipboard_save(name).map_err(map_err)
         }
         "named_clipboard_restore" => {
-            let name = get_str(&action.params, "clipboardName", "");
+            let name = get_str(params, "clipboardName", "");
             actions::clipboard::named_clipboard_restore(name).map_err(map_err)
         }
 
         // ── Interface actions ──
         "type_keystroke" => {
-            let key = get_str(&action.params, "key", "");
-            let modifiers = get_str_array(&action.params, "modifiers");
+            let key = get_str(params, "key", "");
+            let modifiers = get_str_array(params, "modifiers");
             actions::interface::type_keystroke(key, &modifiers).map_err(map_err)
         }
         "type_text" => {
-            let text = get_str(&action.params, "text", "");
+            let text = get_str(params, "text", "");
             actions::interface::type_text(text).map_err(map_err)
         }
         "insert_text_by_pasting" => {
-            let text = get_str(&action.params, "text", "");
+            let text = get_str(params, "text", "");
             actions::interface::insert_text_by_pasting(text).map_err(map_err)
         }
         "move_click_mouse" => {
-            let x = get_i64(&action.params, "x", 0) as i32;
-            let y = get_i64(&action.params, "y", 0) as i32;
-            let button = get_str(&action.params, "button", "left");
-            let click_type = get_str(&action.params, "clickType", "single");
+            let x = get_i64(params, "x", 0) as i32;
+            let y = get_i64(params, "y", 0) as i32;
+            let button = get_str(params, "button", "left");
+            let click_type = get_str(params, "clickType", "single");
             actions::interface::move_click_mouse(x, y, button, click_type).map_err(map_err)
         }
         "press_button" => {
-            let button = get_str(&action.params, "button", "left");
-            let act = get_str(&action.params, "action", "down");
+            let button = get_str(params, "button", "left");
+            let act = get_str(params, "action", "down");
             actions::interface::press_button(button, act).map_err(map_err)
         }
         "scroll_wheel" => {
-            let direction = get_str(&action.params, "direction", "down");
-            let amount = get_i64(&action.params, "amount", 3) as i32;
+            let direction = get_str(params, "direction", "down");
+            let amount = get_i64(params, "amount", 3) as i32;
             actions::interface::scroll_wheel(direction, amount).map_err(map_err)
         }
         "pause" => {
-            let duration = get_i64(&action.params, "duration", 1000) as u64;
-            actions::interface::pause(duration).map_err(map_err)
+            let duration = get_i64(params, "duration", 1000).max(0) as u64;
+            sleep_ms(duration)
         }
 
         // ── Control Flow ──
         "if_then_else" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(serde_json::json!({"type": "true"}));
             let result = actions::control_flow::evaluate_condition(&condition, vars)
@@ -278,8 +321,8 @@ pub fn dispatch_action(
         }
 
         "repeat" => {
-            let count = get_i64(&action.params, "count", 1) as u64;
-            let var_name = get_str(&action.params, "variable", "");
+            let count = get_i64(params, "count", 1).max(0) as u64;
+            let var_name = get_str(params, "variable", "");
 
             eprintln!("[ControlFlow] Repeat {} times", count);
             for i in 0..count {
@@ -297,10 +340,10 @@ pub fn dispatch_action(
         }
 
         "while_loop" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(serde_json::json!({"type": "true"}));
-            let max_iter = get_i64(&action.params, "maxIterations", 100) as u64;
+            let max_iter = get_i64(params, "maxIterations", 100).max(0) as u64;
             let mut iter = 0;
 
             while iter < max_iter {
@@ -320,10 +363,10 @@ pub fn dispatch_action(
         }
 
         "until_loop" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(serde_json::json!({"type": "true"}));
-            let max_iter = get_i64(&action.params, "maxIterations", 100) as u64;
+            let max_iter = get_i64(params, "maxIterations", 100).max(0) as u64;
             let mut iter = 0;
 
             loop {
@@ -350,9 +393,9 @@ pub fn dispatch_action(
         }
 
         "for_each" => {
-            let source = get_str(&action.params, "source", "lines");
-            let value = get_str(&action.params, "value", "");
-            let var_name = get_str(&action.params, "variable", "item");
+            let source = get_str(params, "source", "lines");
+            let value = get_str(params, "value", "");
+            let var_name = get_str(params, "variable", "item");
 
             let items = actions::control_flow::get_for_each_items(source, value)
                 .map_err(map_err)?;
@@ -388,7 +431,7 @@ pub fn dispatch_action(
         }
 
         "execute_macro" => {
-            let macro_name = get_str(&action.params, "macroName", "");
+            let macro_name = get_str(params, "macroName", "");
             eprintln!("[ControlFlow] Execute Macro '{}' - not yet implemented (needs macro lookup)", macro_name);
             // TODO: Phase 6+ will need a macro registry to look up and execute other macros
             Ok(())
@@ -401,26 +444,26 @@ pub fn dispatch_action(
 
         "comment" => {
             // No-op, just log
-            let text = get_str(&action.params, "text", "");
-            eprintln!("[Comment] {}", text);
+            let text = get_str(params, "text", "");
+            eprintln!("[Comment] {}", crate::logging::brief(text));
             Ok(())
         }
 
         "group" => {
-            let name = get_str(&action.params, "name", "Group");
+            let name = get_str(params, "name", "Group");
             eprintln!("[Group] '{}'", name);
             execute_action_list(&action.children, vars, stdout, prompt_state)
         }
 
         "switch_case" => {
-            let var_name = get_str(&action.params, "variable", "");
+            let var_name = get_str(params, "variable", "");
             let var_val = vars.get(var_name).cloned().unwrap_or_default();
-            let cases = action.params.get("cases")
+            let cases = params.get("cases")
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();
 
-            eprintln!("[ControlFlow] Switch on '{}' = '{}'", var_name, var_val);
+            eprintln!("[ControlFlow] Switch on '{}' = {}", var_name, crate::logging::brief(&var_val));
 
             // Find matching case among children
             // Each child corresponds to a case; last child can be default
@@ -440,11 +483,11 @@ pub fn dispatch_action(
         }
 
         "pause_until" => {
-            let condition = action.params.get("condition")
+            let condition = params.get("condition")
                 .cloned()
                 .unwrap_or(serde_json::json!({"type": "true"}));
-            let timeout = get_i64(&action.params, "timeout", 30000) as u64;
-            let interval = get_i64(&action.params, "checkInterval", 500) as u64;
+            let timeout = get_i64(params, "timeout", 30000).max(0) as u64;
+            let interval = get_i64(params, "checkInterval", 500).max(10) as u64;
 
             eprintln!("[ControlFlow] Pause until condition met (timeout: {}ms)", timeout);
             let start = std::time::Instant::now();
@@ -456,55 +499,55 @@ pub fn dispatch_action(
                     eprintln!("[ControlFlow] Pause Until timed out");
                     break;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(interval));
+                sleep_ms(interval)?;
             }
             Ok(())
         }
 
         // ── File actions ──
         "open_file" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::file_ops::open_file(path).map_err(map_err)
         }
         "move_file" => {
-            let source = get_str(&action.params, "source", "");
-            let destination = get_str(&action.params, "destination", "");
+            let source = get_str(params, "source", "");
+            let destination = get_str(params, "destination", "");
             actions::file_ops::move_file(source, destination).map_err(map_err)
         }
         "copy_file" => {
-            let source = get_str(&action.params, "source", "");
-            let destination = get_str(&action.params, "destination", "");
+            let source = get_str(params, "source", "");
+            let destination = get_str(params, "destination", "");
             actions::file_ops::copy_file(source, destination).map_err(map_err)
         }
         "trash_file" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::file_ops::trash_file(path).map_err(map_err)
         }
         "delete_file" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::file_ops::delete_file(path).map_err(map_err)
         }
         "create_folder" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::file_ops::create_folder(path).map_err(map_err)
         }
         "read_file" => {
-            let path = get_str(&action.params, "path", "");
-            let variable = get_str(&action.params, "variable", "fileContent");
+            let path = get_str(params, "path", "");
+            let variable = get_str(params, "variable", "fileContent");
             let content = actions::file_ops::read_file(path).map_err(map_err)?;
             vars.insert(variable.to_string(), content);
             Ok(())
         }
         "write_file" => {
-            let path = get_str(&action.params, "path", "");
-            let text = get_str(&action.params, "text", "");
-            let append = get_bool(&action.params, "append", false);
+            let path = get_str(params, "path", "");
+            let text = get_str(params, "text", "");
+            let append = get_bool(params, "append", false);
             actions::file_ops::write_file(path, text, append).map_err(map_err)
         }
         "get_file_attribute" => {
-            let path = get_str(&action.params, "path", "");
-            let attribute = get_str(&action.params, "attribute", "size");
-            let variable = get_str(&action.params, "variable", "fileAttr");
+            let path = get_str(params, "path", "");
+            let attribute = get_str(params, "attribute", "size");
+            let variable = get_str(params, "variable", "fileAttr");
             let value = actions::file_ops::get_file_attribute(path, attribute).map_err(map_err)?;
             vars.insert(variable.to_string(), value);
             Ok(())
@@ -512,95 +555,95 @@ pub fn dispatch_action(
 
         // ── System actions ──
         "activate_app" => {
-            let app_name = get_str(&action.params, "appName", "");
+            let app_name = get_str(params, "appName", "");
             actions::system::activate_app(app_name).map_err(map_err)
         }
         "quit_app" => {
-            let app_name = get_str(&action.params, "appName", "");
-            let force = get_bool(&action.params, "force", false);
+            let app_name = get_str(params, "appName", "");
+            let force = get_bool(params, "force", false);
             actions::system::quit_app(app_name, force).map_err(map_err)
         }
         "hide_app" => {
-            let app_name = get_str(&action.params, "appName", "");
-            let act = get_str(&action.params, "action", "minimize");
+            let app_name = get_str(params, "appName", "");
+            let act = get_str(params, "action", "minimize");
             actions::system::hide_app(app_name, act).map_err(map_err)
         }
         "system_sleep" => {
-            let act = get_str(&action.params, "action", "sleep");
+            let act = get_str(params, "action", "sleep");
             actions::system::system_power(act).map_err(map_err)
         }
         "set_volume" => {
-            let level = get_i64(&action.params, "level", 50);
-            let act = get_str(&action.params, "action", "set");
+            let level = get_i64(params, "level", 50);
+            let act = get_str(params, "action", "set");
             actions::system::set_volume(level, act).map_err(map_err)
         }
         "set_brightness" => {
-            let level = get_i64(&action.params, "level", 50);
+            let level = get_i64(params, "level", 50);
             actions::system::set_brightness(level).map_err(map_err)
         }
 
         // ── Notification actions ──
         "system_notification" => {
-            let title = get_str(&action.params, "title", "KeyFlow");
-            let message = get_str(&action.params, "message", "");
+            let title = get_str(params, "title", "KeyFlow");
+            let message = get_str(params, "message", "");
             actions::notifications::system_notification(title, message).map_err(map_err)
         }
         "alert" => {
-            let title = get_str(&action.params, "title", "Alert");
-            let message = get_str(&action.params, "message", "");
+            let title = get_str(params, "title", "Alert");
+            let message = get_str(params, "message", "");
             actions::notifications::alert(title, message).map_err(map_err)
         }
         "beep" => {
-            let frequency = get_i64(&action.params, "frequency", 750) as u32;
-            let duration = get_i64(&action.params, "duration", 300) as u32;
+            let frequency = get_i64(params, "frequency", 750) as u32;
+            let duration = get_i64(params, "duration", 300) as u32;
             actions::notifications::beep(frequency, duration).map_err(map_err)
         }
         "speak_text" => {
-            let text = get_str(&action.params, "text", "");
+            let text = get_str(params, "text", "");
             actions::notifications::speak_text(text).map_err(map_err)
         }
         "log" => {
-            let message = get_str(&action.params, "message", "");
+            let message = get_str(params, "message", "");
             actions::notifications::log_message(message).map_err(map_err)
         }
 
         // ── Variable actions ──
         "set_variable" => {
-            let name = get_str(&action.params, "variable", "");
-            let value = get_str(&action.params, "value", "");
+            let name = get_str(params, "variable", "");
+            let value = get_str(params, "value", "");
             actions::variables::set_variable(vars, name, value).map_err(map_err)
         }
         "set_variable_calc" => {
-            let name = get_str(&action.params, "variable", "");
-            let expression = get_str(&action.params, "expression", "");
+            let name = get_str(params, "variable", "");
+            let expression = get_str(params, "expression", "");
             actions::variables::set_variable_calc(vars, name, expression).map_err(map_err)
         }
         "search_replace" => {
-            let name = get_str(&action.params, "variable", "");
-            let search = get_str(&action.params, "search", "");
-            let replace = get_str(&action.params, "replace", "");
-            let regex = get_bool(&action.params, "regex", false);
+            let name = get_str(params, "variable", "");
+            let search = get_str(params, "search", "");
+            let replace = get_str(params, "replace", "");
+            let regex = get_bool(params, "regex", false);
             actions::variables::search_replace(vars, name, search, replace, regex).map_err(map_err)
         }
         "filter_variable" => {
-            let name = get_str(&action.params, "variable", "");
-            let filter = get_str(&action.params, "filter", "uppercase");
+            let name = get_str(params, "variable", "");
+            let filter = get_str(params, "filter", "uppercase");
             actions::variables::filter_variable(vars, name, filter).map_err(map_err)
         }
         "set_dictionary_value" => {
-            let name = get_str(&action.params, "variable", "");
-            let key = get_str(&action.params, "key", "");
-            let value = get_str(&action.params, "value", "");
+            let name = get_str(params, "variable", "");
+            let key = get_str(params, "key", "");
+            let value = get_str(params, "value", "");
             actions::variables::set_dictionary_value(vars, name, key, value).map_err(map_err)
         }
 
         // ── Web actions ──
         "open_url" => {
-            let url = get_str(&action.params, "url", "");
+            let url = get_str(params, "url", "");
             actions::web::open_url(url).map_err(map_err)
         }
         "get_url_from_browser" => {
-            let variable = get_str(&action.params, "variable", "currentUrl");
+            let variable = get_str(params, "variable", "currentUrl");
             let url = actions::web::get_url_from_browser().map_err(map_err)?;
             vars.insert(variable.to_string(), url);
             Ok(())
@@ -608,17 +651,17 @@ pub fn dispatch_action(
 
         // ── Text actions ──
         "display_text" => {
-            let text = get_str(&action.params, "text", "");
-            let duration = get_i64(&action.params, "duration", 3000) as u64;
-            let font_size = get_i64(&action.params, "fontSize", 24) as u32;
+            let text = get_str(params, "text", "");
+            let duration = get_i64(params, "duration", 3000) as u64;
+            let font_size = get_i64(params, "fontSize", 24) as u32;
             actions::text::display_text(text, duration, font_size).map_err(map_err)
         }
 
         // ── Execute actions ──
         "execute_shell_script" => {
-            let result = actions::execute::execute_shell_script(&action.params, vars)
+            let result = actions::execute::execute_shell_script(params, vars)
                 .map_err(map_err)?;
-            let var_name = get_str(&action.params, "variable", "scriptOutput");
+            let var_name = get_str(params, "variable", "scriptOutput");
             if !var_name.is_empty() {
                 vars.insert(var_name.to_string(), result);
             }
@@ -632,12 +675,12 @@ pub fn dispatch_action(
 
         // ── Image / Screen / UI Automation actions ──
         "find_image_on_screen" => {
-            let image_path = get_str(&action.params, "imagePath", "");
-            let threshold = action.params.get("threshold")
+            let image_path = get_str(params, "imagePath", "");
+            let threshold = params.get("threshold")
                 .and_then(|v| v.as_f64()).unwrap_or(0.9);
-            let region = parse_screen_region(&action.params);
-            let click_result = get_bool(&action.params, "clickResult", false);
-            let var_name = get_str(&action.params, "variable", "imagePos");
+            let region = parse_screen_region(params);
+            let click_result = get_bool(params, "clickResult", false);
+            let var_name = get_str(params, "variable", "imagePos");
 
             let result = crate::windows::image_match::find_image_on_screen(
                 image_path, threshold, region,
@@ -662,8 +705,8 @@ pub fn dispatch_action(
             Ok(())
         }
         "capture_screen" => {
-            let save_path = get_str(&action.params, "savePath", "");
-            let region = parse_screen_region(&action.params);
+            let save_path = get_str(params, "savePath", "");
+            let region = parse_screen_region(params);
 
             let capture = crate::windows::screen_capture::capture_screen(region)
                 .map_err(map_err)?;
@@ -675,9 +718,9 @@ pub fn dispatch_action(
             Ok(())
         }
         "ocr_screen_region" => {
-            let region = parse_screen_region(&action.params);
-            let language = get_str(&action.params, "language", "en");
-            let var_name = get_str(&action.params, "variable", "ocrText");
+            let region = parse_screen_region(params);
+            let language = get_str(params, "language", "en");
+            let var_name = get_str(params, "variable", "ocrText");
 
             let text = crate::windows::ocr::ocr_screen_region(region, language)
                 .map_err(map_err)?;
@@ -688,16 +731,16 @@ pub fn dispatch_action(
             Ok(())
         }
         "click_ui_element" => {
-            let element_name = get_str(&action.params, "elementName", "");
-            let element_type = get_str(&action.params, "elementType", "button");
-            let app_name = get_str(&action.params, "appName", "");
+            let element_name = get_str(params, "elementName", "");
+            let element_type = get_str(params, "elementType", "button");
+            let app_name = get_str(params, "appName", "");
 
             crate::windows::ui_automation::click_ui_element(element_name, element_type, app_name)
                 .map_err(map_err)
         }
         "select_menu_item" => {
-            let menu_path = get_str(&action.params, "menuPath", "");
-            let app_name = get_str(&action.params, "appName", "");
+            let menu_path = get_str(params, "menuPath", "");
+            let app_name = get_str(params, "appName", "");
 
             if menu_path.is_empty() {
                 eprintln!("[Executor] Skipping select_menu_item: empty menu path");
@@ -710,53 +753,39 @@ pub fn dispatch_action(
 
         // ── Prompt actions — emit IPC event, block until Electron responds ──
         "prompt_for_input" => {
-            let title = get_str(&action.params, "title", "Input");
-            let message = get_str(&action.params, "message", "");
-            let default_value = get_str(&action.params, "defaultValue", "");
-            let variable = get_str(&action.params, "variable", "userInput");
+            let title = get_str(params, "title", "Input");
+            let message = get_str(params, "message", "");
+            let default_value = get_str(params, "defaultValue", "");
+            let variable = get_str(params, "variable", "userInput");
 
             eprintln!("[Executor] Prompt for input: '{}' -> var '{}'", title, variable);
 
-            // Emit event to Electron to show the dialog
-            emit_event(stdout, "prompt_request", serde_json::json!({
+            let value = ask(stdout, prompt_state, serde_json::json!({
                 "type": "input",
                 "title": title,
                 "message": message,
                 "defaultValue": default_value,
                 "variable": variable,
-            }));
-
-            // Block until Electron sends back the response
-            let response = prompt_state.wait_for_response();
-            if response.cancelled {
-                eprintln!("[Executor] Prompt cancelled by user");
-                return Err(ExecError::Cancelled);
-            }
-            vars.insert(variable.to_string(), response.value);
+            }))?;
+            vars.insert(variable.to_string(), value);
             Ok(())
         }
         "prompt_with_list" => {
-            let title = get_str(&action.params, "title", "Select");
-            let message = get_str(&action.params, "message", "");
-            let variable = get_str(&action.params, "variable", "selectedItem");
-            let items = action.params.get("items").cloned().unwrap_or(serde_json::json!([]));
+            let title = get_str(params, "title", "Select");
+            let message = get_str(params, "message", "");
+            let variable = get_str(params, "variable", "selectedItem");
+            let items = params.get("items").cloned().unwrap_or(serde_json::json!([]));
 
             eprintln!("[Executor] Prompt with list: '{}' -> var '{}'", title, variable);
 
-            emit_event(stdout, "prompt_request", serde_json::json!({
+            let value = ask(stdout, prompt_state, serde_json::json!({
                 "type": "list",
                 "title": title,
                 "message": message,
                 "items": items,
                 "variable": variable,
-            }));
-
-            let response = prompt_state.wait_for_response();
-            if response.cancelled {
-                eprintln!("[Executor] Prompt cancelled by user");
-                return Err(ExecError::Cancelled);
-            }
-            vars.insert(variable.to_string(), response.value);
+            }))?;
+            vars.insert(variable.to_string(), value);
             Ok(())
         }
 
@@ -764,12 +793,12 @@ pub fn dispatch_action(
         "break_from_loop" => Err(ExecError::Break),
         "continue_loop" => Err(ExecError::Continue),
         "throw" => {
-            let message = get_str(&action.params, "message", "Error thrown");
+            let message = get_str(params, "message", "Error thrown");
             Err(ExecError::ActionError(message.to_string()))
         }
         "assert" => {
-            let condition = action.params.get("condition").cloned().unwrap_or(serde_json::json!({"type": "true"}));
-            let message = get_str(&action.params, "message", "Assertion failed");
+            let condition = params.get("condition").cloned().unwrap_or(serde_json::json!({"type": "true"}));
+            let message = get_str(params, "message", "Assertion failed");
             let result = actions::control_flow::evaluate_condition(&condition, vars).map_err(map_err)?;
             if !result {
                 Err(ExecError::ActionError(message.to_string()))
@@ -778,28 +807,28 @@ pub fn dispatch_action(
             }
         }
         "set_action_delay" => {
-            let delay = get_i64(&action.params, "delay", 0);
+            let delay = get_i64(params, "delay", 0);
             eprintln!("[ControlFlow] Set action delay: {}ms (stored but not yet applied globally)", delay);
             vars.insert("__action_delay".to_string(), delay.to_string());
             Ok(())
         }
         "execute_subroutine" => {
-            let name = get_str(&action.params, "subroutineName", "");
+            let name = get_str(params, "subroutineName", "");
             eprintln!("[ControlFlow] Execute subroutine '{}' - requires macro registry", name);
             Ok(())
         }
         "return_from_subroutine" => {
-            let value = get_str(&action.params, "returnValue", "");
+            let value = get_str(params, "returnValue", "");
             vars.insert("__return_value".to_string(), value.to_string());
             Err(ExecError::Cancelled) // Exit current macro execution
         }
         "semaphore_lock" => {
-            let name = get_str(&action.params, "semaphoreName", "default");
+            let name = get_str(params, "semaphoreName", "default");
             eprintln!("[ControlFlow] Semaphore lock '{}' - not yet implemented", name);
             Ok(())
         }
         "semaphore_unlock" => {
-            let name = get_str(&action.params, "semaphoreName", "default");
+            let name = get_str(params, "semaphoreName", "default");
             eprintln!("[ControlFlow] Semaphore unlock '{}' - not yet implemented", name);
             Ok(())
         }
@@ -810,82 +839,82 @@ pub fn dispatch_action(
 
         // ── B2: Window Management ──
         "manipulate_window" => {
-            let title = get_str(&action.params, "windowTitle", "");
-            let operation = get_str(&action.params, "operation", "move");
-            let x = get_i64(&action.params, "x", 0) as i32;
-            let y = get_i64(&action.params, "y", 0) as i32;
-            let width = get_i64(&action.params, "width", 800) as i32;
-            let height = get_i64(&action.params, "height", 600) as i32;
+            let title = get_str(params, "windowTitle", "");
+            let operation = get_str(params, "operation", "move");
+            let x = get_i64(params, "x", 0) as i32;
+            let y = get_i64(params, "y", 0) as i32;
+            let width = get_i64(params, "width", 800) as i32;
+            let height = get_i64(params, "height", 600) as i32;
             actions::window_mgmt::manipulate_window(title, operation, x, y, width, height).map_err(map_err)
         }
         "bring_window_to_front" => {
-            let title = get_str(&action.params, "windowTitle", "");
+            let title = get_str(params, "windowTitle", "");
             actions::window_mgmt::bring_window_to_front(title).map_err(map_err)
         }
         "move_window" => {
-            let title = get_str(&action.params, "windowTitle", "");
-            let x = get_i64(&action.params, "x", 0) as i32;
-            let y = get_i64(&action.params, "y", 0) as i32;
+            let title = get_str(params, "windowTitle", "");
+            let x = get_i64(params, "x", 0) as i32;
+            let y = get_i64(params, "y", 0) as i32;
             actions::window_mgmt::move_window(title, x, y).map_err(map_err)
         }
         "resize_window" => {
-            let title = get_str(&action.params, "windowTitle", "");
-            let width = get_i64(&action.params, "width", 800) as i32;
-            let height = get_i64(&action.params, "height", 600) as i32;
+            let title = get_str(params, "windowTitle", "");
+            let width = get_i64(params, "width", 800) as i32;
+            let height = get_i64(params, "height", 600) as i32;
             actions::window_mgmt::resize_window(title, width, height).map_err(map_err)
         }
         "select_window" => {
-            let title = get_str(&action.params, "windowTitle", "");
+            let title = get_str(params, "windowTitle", "");
             actions::window_mgmt::bring_window_to_front(title).map_err(map_err)
         }
 
         // ── B3: Variable Extensions ──
         "append_variable" => {
-            let name = get_str(&action.params, "variable", "");
-            let text = get_str(&action.params, "text", "");
+            let name = get_str(params, "variable", "");
+            let text = get_str(params, "text", "");
             actions::variables::append_variable(vars, name, text).map_err(map_err)
         }
         "prepend_variable" => {
-            let name = get_str(&action.params, "variable", "");
-            let text = get_str(&action.params, "text", "");
+            let name = get_str(params, "variable", "");
+            let text = get_str(params, "text", "");
             actions::variables::prepend_variable(vars, name, text).map_err(map_err)
         }
         "substring_variable" => {
-            let name = get_str(&action.params, "variable", "");
-            let start = get_i64(&action.params, "start", 0);
-            let length = get_i64(&action.params, "length", -1);
+            let name = get_str(params, "variable", "");
+            let start = get_i64(params, "start", 0);
+            let length = get_i64(params, "length", -1);
             actions::variables::substring_variable(vars, name, start, length).map_err(map_err)
         }
         "set_json_value" => {
-            let name = get_str(&action.params, "variable", "");
-            let path = get_str(&action.params, "path", "");
-            let value = get_str(&action.params, "value", "");
+            let name = get_str(params, "variable", "");
+            let path = get_str(params, "path", "");
+            let value = get_str(params, "value", "");
             actions::variables::set_json_value(vars, name, path, value).map_err(map_err)
         }
         "set_variables_from_json" => {
-            let source = get_str(&action.params, "sourceVariable", "");
+            let source = get_str(params, "sourceVariable", "");
             actions::variables::set_variables_from_json(vars, source).map_err(map_err)
         }
         "split_path" => {
-            let path = get_str(&action.params, "path", "");
-            let prefix = get_str(&action.params, "variablePrefix", "path");
+            let path = get_str(params, "path", "");
+            let prefix = get_str(params, "variablePrefix", "path");
             actions::variables::split_path(vars, path, prefix).map_err(map_err)
         }
         "random_variable" => {
             use rand::Rng;
-            let variable = get_str(&action.params, "variable", "randomValue").to_string();
-            let mode = get_str(&action.params, "mode", "integer");
+            let variable = get_str(params, "variable", "randomValue").to_string();
+            let mode = get_str(params, "mode", "integer");
             let mut rng = rand::thread_rng();
             let result = match mode {
                 "integer" => {
-                    let min = get_i64(&action.params, "min", 1);
-                    let max = get_i64(&action.params, "max", 100);
+                    let min = get_i64(params, "min", 1);
+                    let max = get_i64(params, "max", 100);
                     let hi = if max >= min { max } else { min };
                     rng.gen_range(min..=hi).to_string()
                 }
                 "float" => {
-                    let min = action.params.get("min").and_then(|v| v.as_f64()).unwrap_or(1.0);
-                    let max = action.params.get("max").and_then(|v| v.as_f64()).unwrap_or(100.0);
+                    let min = params.get("min").and_then(|v| v.as_f64()).unwrap_or(1.0);
+                    let max = params.get("max").and_then(|v| v.as_f64()).unwrap_or(100.0);
                     let hi = if max >= min { max } else { min };
                     let n: f64 = rng.gen_range(min..=hi);
                     // Format with up to 6 decimal places, strip trailing zeros
@@ -912,9 +941,9 @@ pub fn dispatch_action(
 
         // ── B4: Clipboard Extensions ──
         "search_replace_clipboard" => {
-            let search = get_str(&action.params, "search", "");
-            let replace = get_str(&action.params, "replace", "");
-            let regex = get_bool(&action.params, "regex", false);
+            let search = get_str(params, "search", "");
+            let replace = get_str(params, "replace", "");
+            let regex = get_bool(params, "regex", false);
             actions::clipboard::search_replace_clipboard(search, replace, regex).map_err(map_err)
         }
         "remove_clipboard_flavors" => {
@@ -930,43 +959,43 @@ pub fn dispatch_action(
             Ok(())
         }
         "set_clipboard_to_image" => {
-            let path = get_str(&action.params, "imagePath", "");
+            let path = get_str(params, "imagePath", "");
             eprintln!("[Clipboard] Set clipboard to image: {} - not yet fully implemented", path);
             Ok(())
         }
 
         // ── B5: File Extensions ──
         "rename_file" => {
-            let path = get_str(&action.params, "path", "");
-            let new_name = get_str(&action.params, "newName", "");
+            let path = get_str(params, "path", "");
+            let new_name = get_str(params, "newName", "");
             actions::file_ops::rename_file(path, new_name).map_err(map_err)
         }
         "duplicate_file" => {
-            let path = get_str(&action.params, "path", "");
-            let variable = get_str(&action.params, "variable", "duplicatedPath");
+            let path = get_str(params, "path", "");
+            let variable = get_str(params, "variable", "duplicatedPath");
             let new_path = actions::file_ops::duplicate_file(path).map_err(map_err)?;
             vars.insert(variable.to_string(), new_path);
             Ok(())
         }
         "reveal_file" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::file_ops::reveal_file(path).map_err(map_err)
         }
         "create_unique_file" => {
-            let path = get_str(&action.params, "path", "");
-            let variable = get_str(&action.params, "variable", "createdPath");
+            let path = get_str(params, "path", "");
+            let variable = get_str(params, "variable", "createdPath");
             let actual_path = actions::file_ops::create_unique_file(path).map_err(map_err)?;
             vars.insert(variable.to_string(), actual_path);
             Ok(())
         }
         "recursive_delete" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::file_ops::recursive_delete(path).map_err(map_err)
         }
         "set_file_attribute" => {
-            let path = get_str(&action.params, "path", "");
-            let attribute = get_str(&action.params, "attribute", "readonly");
-            let value = get_str(&action.params, "value", "true");
+            let path = get_str(params, "path", "");
+            let attribute = get_str(params, "attribute", "readonly");
+            let value = get_str(params, "value", "true");
             eprintln!("[FileOps] Set attribute '{}' = '{}' on: {}", attribute, value, path);
             Ok(())
         }
@@ -980,24 +1009,24 @@ pub fn dispatch_action(
         "sleep_screen" => actions::system::sleep_screen().map_err(map_err),
         "wake_screen" => actions::system::wake_screen().map_err(map_err),
         "set_dark_mode" => {
-            let enabled = get_bool(&action.params, "enabled", true);
+            let enabled = get_bool(params, "enabled", true);
             actions::system::set_dark_mode(enabled).map_err(map_err)
         }
         "set_desktop_image" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::system::set_desktop_image(path).map_err(map_err)
         }
         "play_sound" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             actions::system::play_sound(path).map_err(map_err)
         }
         "set_screen_resolution" => {
-            let width = get_i64(&action.params, "width", 1920) as i32;
-            let height = get_i64(&action.params, "height", 1080) as i32;
+            let width = get_i64(params, "width", 1920) as i32;
+            let height = get_i64(params, "height", 1080) as i32;
             actions::system::set_screen_resolution(width, height).map_err(map_err)
         }
         "set_audio_device" => {
-            let device = get_str(&action.params, "deviceName", "");
+            let device = get_str(params, "deviceName", "");
             eprintln!("[System] Set audio device: {} - not yet implemented", device);
             Ok(())
         }
@@ -1005,7 +1034,7 @@ pub fn dispatch_action(
         "activate_next_app" => actions::system::activate_next_app().map_err(map_err),
         "hide_all_apps" => actions::system::hide_all_apps().map_err(map_err),
         "quit_all_apps" => {
-            let exclusions = get_str_array(&action.params, "exclusions");
+            let exclusions = get_str_array(params, "exclusions");
             actions::system::quit_all_apps(&exclusions).map_err(map_err)
         }
         "quit_other_apps" => {
@@ -1022,24 +1051,20 @@ pub fn dispatch_action(
 
         // ── B7: Prompt Extensions ──
         "prompt_for_file" => {
-            let title = get_str(&action.params, "title", "Select File");
-            let variable = get_str(&action.params, "variable", "selectedFile");
-            emit_event(stdout, "prompt_request", serde_json::json!({
+            let title = get_str(params, "title", "Select File");
+            let variable = get_str(params, "variable", "selectedFile");
+            let value = ask(stdout, prompt_state, serde_json::json!({
                 "type": "file",
                 "title": title,
                 "variable": variable,
-            }));
-            let response = prompt_state.wait_for_response();
-            if response.cancelled {
-                return Err(ExecError::Cancelled);
-            }
-            vars.insert(variable.to_string(), response.value);
+            }))?;
+            vars.insert(variable.to_string(), value);
             Ok(())
         }
         "display_progress" => {
-            let title = get_str(&action.params, "title", "Progress");
-            let progress = get_i64(&action.params, "progress", 0);
-            let operation = get_str(&action.params, "operation", "show");
+            let title = get_str(params, "title", "Progress");
+            let progress = get_i64(params, "progress", 0);
+            let operation = get_str(params, "operation", "show");
             emit_event(stdout, "display_progress", serde_json::json!({
                 "title": title,
                 "progress": progress,
@@ -1048,48 +1073,40 @@ pub fn dispatch_action(
             Ok(())
         }
         "custom_html_prompt" => {
-            let html = get_str(&action.params, "html", "");
-            let variable = get_str(&action.params, "variable", "htmlResult");
-            emit_event(stdout, "prompt_request", serde_json::json!({
+            let html = get_str(params, "html", "");
+            let variable = get_str(params, "variable", "htmlResult");
+            let value = ask(stdout, prompt_state, serde_json::json!({
                 "type": "html",
                 "html": html,
                 "variable": variable,
-            }));
-            let response = prompt_state.wait_for_response();
-            if response.cancelled {
-                return Err(ExecError::Cancelled);
-            }
-            vars.insert(variable.to_string(), response.value);
+            }))?;
+            vars.insert(variable.to_string(), value);
             Ok(())
         }
         "prompt_for_screen_rectangle" => {
-            let variable = get_str(&action.params, "variable", "screenRect");
-            emit_event(stdout, "prompt_request", serde_json::json!({
+            let variable = get_str(params, "variable", "screenRect");
+            let value = ask(stdout, prompt_state, serde_json::json!({
                 "type": "screen_rectangle",
                 "variable": variable,
-            }));
-            let response = prompt_state.wait_for_response();
-            if response.cancelled {
-                return Err(ExecError::Cancelled);
-            }
-            vars.insert(variable.to_string(), response.value);
+            }))?;
+            vars.insert(variable.to_string(), value);
             Ok(())
         }
 
         // ── B8: Web/HTTP Extensions ──
         "http_request" => {
-            let url = get_str(&action.params, "url", "");
-            let method = get_str(&action.params, "method", "GET");
-            let headers = get_str(&action.params, "headers", "");
-            let body = get_str(&action.params, "body", "");
-            let variable = get_str(&action.params, "variable", "httpResponse");
+            let url = get_str(params, "url", "");
+            let method = get_str(params, "method", "GET");
+            let headers = get_str(params, "headers", "");
+            let body = get_str(params, "body", "");
+            let variable = get_str(params, "variable", "httpResponse");
             let response = actions::web::http_request(url, method, headers, body).map_err(map_err)?;
             vars.insert(variable.to_string(), response);
             Ok(())
         }
         "search_the_web" => {
-            let query = get_str(&action.params, "query", "");
-            let engine = get_str(&action.params, "engine", "google");
+            let query = get_str(params, "query", "");
+            let engine = get_str(params, "engine", "google");
             actions::web::search_the_web(query, engine).map_err(map_err)
         }
 
@@ -1116,9 +1133,9 @@ pub fn dispatch_action(
             Ok(())
         }
         "get_image_size" => {
-            let path = get_str(&action.params, "imagePath", "");
-            let var_width = get_str(&action.params, "widthVariable", "imageWidth");
-            let var_height = get_str(&action.params, "heightVariable", "imageHeight");
+            let path = get_str(params, "imagePath", "");
+            let var_width = get_str(params, "widthVariable", "imageWidth");
+            let var_height = get_str(params, "heightVariable", "imageHeight");
             eprintln!("[ImageManip] Get image size: {} - not yet implemented", path);
             vars.insert(var_width.to_string(), "0".to_string());
             vars.insert(var_height.to_string(), "0".to_string());
@@ -1127,13 +1144,13 @@ pub fn dispatch_action(
 
         // ── B13: Macro Management ──
         "trigger_macro_by_name" => {
-            let name = get_str(&action.params, "macroName", "");
+            let name = get_str(params, "macroName", "");
             eprintln!("[MacroMgmt] Trigger macro '{}' (fire-and-forget) - needs macro registry", name);
             emit_event(stdout, "trigger_macro_request", serde_json::json!({"macroName": name}));
             Ok(())
         }
         "cancel_specific_macro" => {
-            let name = get_str(&action.params, "macroName", "");
+            let name = get_str(params, "macroName", "");
             eprintln!("[MacroMgmt] Cancel macro '{}' - needs running macro registry", name);
             emit_event(stdout, "cancel_macro_request", serde_json::json!({"macroName": name}));
             Ok(())
@@ -1149,30 +1166,29 @@ pub fn dispatch_action(
             Ok(())
         }
         "enable_disable_macro" => {
-            let name = get_str(&action.params, "macroName", "");
-            let enabled = get_bool(&action.params, "enabled", true);
+            let name = get_str(params, "macroName", "");
+            let enabled = get_bool(params, "enabled", true);
             emit_event(stdout, "set_macro_enabled", serde_json::json!({"macroName": name, "enabled": enabled}));
             Ok(())
         }
 
         // ── B14: Misc ──
         "type_modifiers" => {
-            let modifiers = get_str_array(&action.params, "modifiers");
-            let duration = get_i64(&action.params, "duration", 100) as u64;
+            let modifiers = get_str_array(params, "modifiers");
+            let duration = get_i64(params, "duration", 100) as u64;
             eprintln!("[Misc] Type modifiers {:?} for {}ms", modifiers, duration);
             // Hold modifier keys for duration then release
-            std::thread::sleep(std::time::Duration::from_millis(duration));
-            Ok(())
+            sleep_ms(duration)
         }
         "simulate_hardware_key" => {
-            let scan_code = get_i64(&action.params, "scanCode", 0) as u16;
+            let scan_code = get_i64(params, "scanCode", 0) as u16;
             eprintln!("[Misc] Simulate hardware key scan code: {}", scan_code);
             Ok(())
         }
         "highlight_location" => {
-            let x = get_i64(&action.params, "x", 0);
-            let y = get_i64(&action.params, "y", 0);
-            let duration = get_i64(&action.params, "duration", 1000);
+            let x = get_i64(params, "x", 0);
+            let y = get_i64(params, "y", 0);
+            let duration = get_i64(params, "duration", 1000);
             eprintln!("[Misc] Highlight at ({}, {}) for {}ms - visual only, handled by UI", x, y, duration);
             emit_event(stdout, "highlight_location", serde_json::json!({"x": x, "y": y, "duration": duration}));
             Ok(())
@@ -1192,7 +1208,7 @@ pub fn dispatch_action(
             Ok(())
         }
         "set_clipboard_to_file_ref" => {
-            let path = get_str(&action.params, "path", "");
+            let path = get_str(params, "path", "");
             eprintln!("[Misc] Set clipboard to file reference: {}", path);
             Ok(())
         }
@@ -1201,7 +1217,7 @@ pub fn dispatch_action(
         "telegram_send_message" | "telegram_read_messages" | "telegram_send_photo"
         | "telegram_send_file" | "telegram_get_updates" | "telegram_reply_to_message" => {
             let token = get_telegram_token().unwrap_or_default();
-            let mut p = action.params.clone();
+            let mut p = params.clone();
             if let Some(obj) = p.as_object_mut() {
                 obj.insert("bot_token".to_string(), serde_json::Value::String(token));
             }
@@ -1218,9 +1234,9 @@ pub fn dispatch_action(
 
         // Import error placeholders — skip gracefully
         "import_error" => {
-            let original = get_str(&action.params, "originalType", "?");
-            let source = get_str(&action.params, "originalSource", "?");
-            let msg = get_str(&action.params, "message", "unsupported");
+            let original = get_str(params, "originalType", "?");
+            let source = get_str(params, "originalSource", "?");
+            let msg = get_str(params, "message", "unsupported");
             eprintln!("[Executor] Skipping unsupported imported action: {} [{}] ({})", original, source, msg);
             Ok(())
         }
@@ -1235,12 +1251,25 @@ pub fn get_str<'a>(params: &'a Value, key: &str, default: &'a str) -> &'a str {
     params.get(key).and_then(|v| v.as_str()).unwrap_or(default)
 }
 
+/// Whole number, also from text: "%n%" has become "5" by now
 pub fn get_i64(params: &Value, key: &str, default: i64) -> i64 {
-    params.get(key).and_then(|v| v.as_i64()).unwrap_or(default)
+    match params.get(key) {
+        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f.round() as i64)),
+        Some(Value::String(s)) => {
+            let s = s.trim();
+            s.parse().ok().or_else(|| s.parse::<f64>().ok().map(|f| f.round() as i64))
+        }
+        _ => None,
+    }.unwrap_or(default)
 }
 
 fn get_bool(params: &Value, key: &str, default: bool) -> bool {
-    params.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
+    match params.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("true") => true,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("false") => false,
+        _ => default,
+    }
 }
 
 fn parse_screen_region(params: &Value) -> Option<crate::windows::screen_capture::ScreenRegion> {

@@ -86,16 +86,16 @@ const V1_ACTION_MAP: Record<string, (value: string, mods: string, delay: number)
     const [x2, y2] = parseCoords(parts[1] || '0 0')
     // Create a group with mouse down, move, mouse up
     return makeAction('group', { name: `Drag ${value}` }, [
-      makeAction('move_click_mouse', { x: x1, y: y1, button: 'left', clickType: 'single', relative: false }),
+      makeAction('move_click_mouse', { x: x1, y: y1, button: 'left', clickType: 'none', relative: false }),
       makeAction('press_button', { button: 'left', action: 'down' }),
-      makeAction('move_click_mouse', { x: x2, y: y2, button: 'left', clickType: 'single', relative: false }),
+      makeAction('move_click_mouse', { x: x2, y: y2, button: 'left', clickType: 'none', relative: false }),
       makeAction('press_button', { button: 'left', action: 'up' }),
     ])
   },
 
   'Move Mouse': (value) => {
     const [x, y] = parseCoords(value)
-    return makeAction('move_click_mouse', { x, y, button: 'none', clickType: 'none', relative: false })
+    return makeAction('move_click_mouse', { x, y, button: 'left', clickType: 'none', relative: false })
   },
 
   'Scroll Up': (value) => {
@@ -168,28 +168,30 @@ const V1_ACTION_MAP: Record<string, (value: string, mods: string, delay: number)
     const sep = value.indexOf('|')
     const name = sep > 0 ? value.substring(0, sep).trim() : value.trim()
     const amount = sep > 0 ? value.substring(sep + 1).trim() : '1'
-    return makeAction('set_variable_calc', { variable: name, expression: `$${name} + ${amount}` })
+    return makeAction('set_variable_calc', { variable: name, expression: `%${name}% + ${amount}` })
   },
 
   'Var: Sub': (value) => {
     const sep = value.indexOf('|')
     const name = sep > 0 ? value.substring(0, sep).trim() : value.trim()
     const amount = sep > 0 ? value.substring(sep + 1).trim() : '1'
-    return makeAction('set_variable_calc', { variable: name, expression: `$${name} - ${amount}` })
+    return makeAction('set_variable_calc', { variable: name, expression: `%${name}% - ${amount}` })
   },
 
   'Var: Set If': (value) => {
     // Format: "varname|operator|compareValue|newValue"
     const parts = value.split('|')
-    if (parts.length >= 4) {
-      const [name, op, compare, newVal] = parts
+    const conditions: Record<string, string> = { '=': 'variable_equals', '==': 'variable_equals', contains: 'variable_contains' }
+    const condition = conditions[parts[1]?.trim().toLowerCase()]
+    if (parts.length >= 4 && condition) {
+      const [name, , compare, newVal] = parts
       return makeAction('if_then_else', {
-        condition: { type: 'variable_compare', variable: name.trim(), operator: op.trim(), value: compare.trim() },
+        condition: { type: condition, variable: name.trim(), value: compare.trim() },
       }, [], // children
         [makeAction('set_variable', { variable: name.trim(), value: newVal.trim() })], // thenActions
       )
     }
-    return makeAction('comment', { text: `V1 Var: Set If — ${value}` })
+    return makeAction('comment', { text: `V1 Var: Set If — ${value} — manual conversion needed` })
   },
 
   'Var: Random': (value) => {
@@ -197,9 +199,11 @@ const V1_ACTION_MAP: Record<string, (value: string, mods: string, delay: number)
     const parts = value.split('|')
     if (parts.length >= 3) {
       const [name, min, max] = parts
-      return makeAction('set_variable_calc', {
+      return makeAction('random_variable', {
         variable: name.trim(),
-        expression: `random(${min.trim()}, ${max.trim()})`,
+        mode: 'integer',
+        min: parseInt(min) || 0,
+        max: parseInt(max) || 0,
       })
     }
     return makeAction('comment', { text: `V1 Var: Random — ${value}` })
@@ -229,7 +233,7 @@ const V1_ACTION_MAP: Record<string, (value: string, mods: string, delay: number)
 
 // Strip emoji prefix from V1 type names
 function stripEmoji(t: string): string {
-  return t.replace(/^[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}\u{E0020}-\u{E007F}]+\s*/u, '').trim()
+  return t.replace(/^[\u{1F000}-\u{1FFFF}\u{2190}-\u{2BFF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}\u{E0020}-\u{E007F}]+\s*/u, '').trim()
 }
 
 function parseCoords(s: string): [number, number] {

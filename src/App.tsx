@@ -7,7 +7,7 @@ import { Dashboard } from './components/dashboard/Dashboard'
 import { Settings } from './components/settings/Settings'
 import { PromptDialog } from './components/common/PromptDialog'
 import { theme } from './styles/theme'
-import { syncAllTriggers, setupTriggerListener } from './services/triggerSync'
+import { startTriggerSync, setupTriggerListener } from './services/triggerSync'
 import { useMacroStore, persistMacroState } from './store/macroStore'
 
 function useResizer(initialWidth: number, min: number, max: number, side: 'left' | 'right') {
@@ -55,19 +55,27 @@ function App() {
 
   // Engine status indicator
   const [engineConnected, setEngineConnected] = useState(false)
+  const [emergencyKey, setEmergencyKey] = useState('')
 
   useEffect(() => {
     if (window.keyflow) {
+      let unmounted = false
+      let stopSync: (() => void) | undefined
       window.keyflow.engine.getStatus().then((s) => {
+        if (unmounted) return
         setEngineConnected(s.running)
-        // Sync triggers with engine once connected
-        if (s.running) {
-          syncAllTriggers().catch((err) => console.error('[App] Failed to sync triggers:', err))
-        }
+        if (!s.running) return
+        stopSync = startTriggerSync()
+        window.keyflow.engine.call('emergency_key')
+          .then((r) => setEmergencyKey((r as { hotkey: string }).hotkey))
+          .catch((err) => console.error('[App] No emergency key:', err))
       })
 
       // Listen for trigger_fired events and auto-execute macros
       const unsubscribe = setupTriggerListener()
+      const unsubExit = window.keyflow.engine.onEvent((event) => {
+        if (event === 'engine_exited') setEngineConnected(false)
+      })
 
       // Listen for save-before-quit signal from main process
       const unsubSave = window.keyflow.app.onSaveBeforeQuit?.(() => {
@@ -77,7 +85,10 @@ function App() {
       })
 
       return () => {
+        unmounted = true
+        stopSync?.()
         unsubscribe()
+        unsubExit()
         unsubSave?.()
       }
     }
@@ -121,6 +132,31 @@ function App() {
           useMacroStore.getState().selectMacro(macroId)
           setView('editor')
         }} /> : <Editor />}
+
+        {/* Status line */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '4px',
+          fontSize: '10px',
+          color: theme.textMuted,
+          padding: '4px 12px',
+          borderTop: `1px solid ${theme.border}`,
+          flexShrink: 0,
+        }}>
+          <div style={{
+            width: '6px',
+            height: '6px',
+            borderRadius: '50%',
+            background: engineConnected ? theme.success : theme.error,
+          }} />
+          Engine {engineConnected ? 'connected' : 'offline'}
+          {engineConnected && emergencyKey && (
+            <span title="Stops all macros and releases all keys, in every program">
+              · Emergency stop: {emergencyKey}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Resizer between editor and variables */}
@@ -136,27 +172,6 @@ function App() {
 
       {/* Prompt dialog */}
       <PromptDialog />
-
-      {/* Engine status dot */}
-      <div style={{
-        position: 'fixed',
-        bottom: '8px',
-        right: '8px',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '4px',
-        fontSize: '10px',
-        color: theme.textMuted,
-        zIndex: 100,
-      }}>
-        <div style={{
-          width: '6px',
-          height: '6px',
-          borderRadius: '50%',
-          background: engineConnected ? theme.success : theme.error,
-        }} />
-        Engine {engineConnected ? 'connected' : 'offline'}
-      </div>
     </div>
   )
 }

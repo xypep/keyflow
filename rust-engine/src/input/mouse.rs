@@ -1,3 +1,4 @@
+use super::held::{self, HeldInput};
 use std::thread;
 use std::time::Duration;
 
@@ -12,7 +13,7 @@ use winapi::um::winuser::{
 #[cfg(windows)]
 use std::mem::size_of;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseButton {
     Left,
     Right,
@@ -132,6 +133,7 @@ pub fn button_event(button: MouseButton, down: bool) -> Result<(), String> {
         return Err("Mouse input not supported on this platform".to_string());
     }
 
+    held::note(HeldInput::Button(button), down);
     Ok(())
 }
 
@@ -169,6 +171,7 @@ pub fn scroll(amount: i32) -> Result<(), String> {
 /// Move to position and click (convenience for image match)
 pub fn click_at(x: i32, y: i32, button_str: &str) -> Result<(), String> {
     let button = MouseButton::from_str(button_str)?;
+    let _input = super::exclusive();
     move_to(x, y)?;
     thread::sleep(Duration::from_millis(20));
     click(button)
@@ -176,6 +179,7 @@ pub fn click_at(x: i32, y: i32, button_str: &str) -> Result<(), String> {
 
 /// Move to position and click
 pub fn move_and_click(x: i32, y: i32, button: MouseButton, double: bool) -> Result<(), String> {
+    let _input = super::exclusive();
     move_to(x, y)?;
     thread::sleep(Duration::from_millis(20));
     if double {

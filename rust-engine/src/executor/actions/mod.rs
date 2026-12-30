@@ -8,6 +8,7 @@ pub mod variables;
 pub mod web;
 pub mod text;
 pub mod execute;
+mod script_vars;
 pub mod window_mgmt;
 pub mod media;
 pub mod telegram;

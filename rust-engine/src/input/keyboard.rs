@@ -1,3 +1,5 @@
+use super::held::{self, HeldInput};
+use crate::cancel;
 use std::thread;
 use std::time::Duration;
 
@@ -5,7 +7,6 @@ use std::time::Duration;
 use winapi::um::winuser::{
     SendInput, INPUT, INPUT_KEYBOARD, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
-    VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN,
     MapVirtualKeyW, MAPVK_VK_TO_VSC,
 };
 
@@ -14,6 +15,7 @@ use std::mem::size_of;
 
 /// Send a single key press (down + up) with optional modifiers
 pub fn send_keystroke(vk: u16, modifiers: &[Modifier]) -> Result<(), String> {
+    let _input = super::exclusive();
     // Press modifiers down
     for m in modifiers {
         key_event(m.vk_code(), true)?;
@@ -32,62 +34,68 @@ pub fn send_keystroke(vk: u16, modifiers: &[Modifier]) -> Result<(), String> {
     Ok(())
 }
 
+/// Pause after each typed UTF-16 unit. Some programs look up the character only
+/// when they handle the key and then get that of a later key: Notepad on
+/// Windows 11 mixes up letters below 30 ms, measured on a slow machine.
+const TYPING_PAUSE: Duration = Duration::from_millis(30);
+
 /// Type a string character by character using unicode input events
 pub fn type_text(text: &str) -> Result<(), String> {
+    type_units(text, type_unicode_unit)
+}
+
+fn type_units(text: &str, mut send: impl FnMut(u16) -> Result<(), String>) -> Result<(), String> {
     for ch in text.chars() {
-        type_unicode_char(ch)?;
-        thread::sleep(Duration::from_millis(5));
+        {
+            // Characters outside the basic plane, like most emoji, are two
+            // units. Nothing may come between them, not even a cancellation.
+            let _input = super::exclusive();
+            for (i, unit) in ch.encode_utf16(&mut [0; 2]).iter().enumerate() {
+                if i > 0 {
+                    std::thread::sleep(TYPING_PAUSE);
+                }
+                send(*unit)?;
+            }
+        }
+        cancel::sleep(TYPING_PAUSE)?;
     }
     Ok(())
 }
 
-/// Send a single unicode character (down + up)
-fn type_unicode_char(ch: char) -> Result<(), String> {
-    let code = ch as u16;
-
+/// Send one UTF-16 unit (down + up)
+fn type_unicode_unit(unit: u16) -> Result<(), String> {
     #[cfg(windows)]
     unsafe {
-        let mut inputs: [INPUT; 2] = std::mem::zeroed();
+        let mut inputs = [0, KEYEVENTF_KEYUP].map(|up| {
+            let mut input: INPUT = std::mem::zeroed();
+            input.type_ = INPUT_KEYBOARD;
+            *input.u.ki_mut() = KEYBDINPUT {
+                wVk: 0,
+                wScan: unit,
+                dwFlags: KEYEVENTF_UNICODE | up,
+                time: 0,
+                dwExtraInfo: 0,
+            };
+            input
+        });
 
-        // Key down
-        inputs[0].type_ = INPUT_KEYBOARD;
-        let ki_down = inputs[0].u.ki_mut();
-        *ki_down = KEYBDINPUT {
-            wVk: 0,
-            wScan: code,
-            dwFlags: KEYEVENTF_UNICODE,
-            time: 0,
-            dwExtraInfo: 0,
-        };
-
-        // Key up
-        inputs[1].type_ = INPUT_KEYBOARD;
-        let ki_up = inputs[1].u.ki_mut();
-        *ki_up = KEYBDINPUT {
-            wVk: 0,
-            wScan: code,
-            dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-            time: 0,
-            dwExtraInfo: 0,
-        };
-
-        let sent = SendInput(2, inputs.as_mut_ptr(), size_of::<INPUT>() as i32);
-        if sent != 2 {
-            return Err(format!("SendInput failed for char '{}', sent {} of 2", ch, sent));
+        let count = inputs.len() as u32;
+        let sent = SendInput(count, inputs.as_mut_ptr(), size_of::<INPUT>() as i32);
+        if sent != count {
+            return Err(format!("SendInput sent only {} of {} events", sent, count));
         }
+        Ok(())
     }
 
     #[cfg(not(windows))]
     {
-        let _ = ch;
-        return Err("Keyboard input not supported on this platform".to_string());
+        let _ = unit;
+        Err("Keyboard input not supported on this platform".to_string())
     }
-
-    Ok(())
 }
 
 /// Send a virtual key event (down or up)
-fn key_event(vk: u16, down: bool) -> Result<(), String> {
+pub(super) fn key_event(vk: u16, down: bool) -> Result<(), String> {
     #[cfg(windows)]
     unsafe {
         let scan = MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) as u16;
@@ -123,6 +131,7 @@ fn key_event(vk: u16, down: bool) -> Result<(), String> {
         return Err("Keyboard input not supported on this platform".to_string());
     }
 
+    held::note(HeldInput::Key(vk), down);
     Ok(())
 }
 
@@ -142,10 +151,10 @@ pub enum Modifier {
 impl Modifier {
     pub fn vk_code(&self) -> u16 {
         match self {
-            Modifier::Ctrl => VK_CONTROL as u16,
-            Modifier::Alt => VK_MENU as u16,
-            Modifier::Shift => VK_SHIFT as u16,
-            Modifier::Win => VK_LWIN as u16,
+            Modifier::Ctrl => 0x11,
+            Modifier::Alt => 0x12,
+            Modifier::Shift => 0x10,
+            Modifier::Win => 0x5B,
         }
     }
 
@@ -210,4 +219,33 @@ pub fn send_hotkey(modifier_names: &[&str], key: &str) -> Result<(), String> {
         .collect();
     let vk = parse_vk(key)?;
     send_keystroke(vk, &modifiers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cancel::CancelToken;
+
+    #[test]
+    fn every_utf16_unit_is_sent() {
+        let mut sent = Vec::new();
+        type_units("a€😀", |unit| { sent.push(unit); Ok(()) }).unwrap();
+        assert_eq!(sent, [0x61, 0x20AC, 0xD83D, 0xDE00]);
+    }
+
+    #[test]
+    fn cancelling_does_not_split_an_emoji() {
+        let token = CancelToken::new();
+        let _scope = cancel::enter(token.clone());
+        let mut sent = Vec::new();
+        let result = type_units("a😀b", |unit| {
+            sent.push(unit);
+            if sent.len() == 2 {
+                token.cancel();
+            }
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert_eq!(sent, [0x61, 0xD83D, 0xDE00]);
+    }
 }

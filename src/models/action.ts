@@ -274,7 +274,7 @@ export interface MoveClickMouseParams {
   x: number
   y: number
   button: MouseButton
-  clickType: 'single' | 'double'
+  clickType: 'single' | 'double' | 'none'
   relative: boolean // relative to active window
 }
 

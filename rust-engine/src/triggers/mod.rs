@@ -1,3 +1,6 @@
+mod bindings;
+#[cfg(windows)]
+pub mod message_thread;
 pub mod hotkey;
 pub mod typed_string;
 pub mod app_focus;

@@ -171,58 +171,66 @@ function setupIpcHandlers() {
     app.exit(0)
   })
 
+  // Open list dialogs by prompt id, closed when their macro is stopped
+  const listDialogs = new Map<unknown, AbortController>()
+
   // Forward engine events to the renderer (with prompt interception)
   rustBridge.on('engine-event', async (event: { event: string; data: unknown }) => {
-    // Intercept prompt_request events — show dialog and send response back to engine
-    if (event.event === 'prompt_request') {
-      const d = event.data as Record<string, unknown>
-      const promptType = d.type as string
-      const title = (d.title as string) || 'KeyFlow'
-      const message = (d.message as string) || ''
-
-      try {
-        if (promptType === 'list') {
-          const items = (d.items as string[]) || []
-          // Show a message box with list selection (buttons = items)
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            const result = await dialog.showMessageBox(mainWindow, {
-              type: 'question',
-              title,
-              message,
-              buttons: items.length > 0 ? items : ['OK'],
-              cancelId: -1,
-            })
-            if (result.response >= 0 && result.response < items.length) {
-              await rustBridge.call('prompt_response', { value: items[result.response], cancelled: false })
-            } else {
-              await rustBridge.call('prompt_response', { value: '', cancelled: true })
-            }
-          }
-        } else {
-          // Input prompt — use a renderer-side dialog via IPC
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('engine:event', 'prompt_request', event.data)
-            // The renderer will call engine:call prompt_response when done
-          }
-        }
-      } catch (err) {
-        console.error('[IPC] Prompt handling failed:', err)
-        await rustBridge.call('prompt_response', { value: '', cancelled: true })
+    const send = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('engine:event', event.event, event.data)
       }
+    }
+    if (event.event === 'prompt_closed') {
+      listDialogs.get((event.data as Record<string, unknown>).prompt_id)?.abort()
+    }
+    if (event.event === 'engine_exited') {
+      listDialogs.forEach((dialog) => dialog.abort())
+    }
+    if (event.event !== 'prompt_request') {
+      send()
       return
     }
 
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('engine:event', event.event, event.data)
-    }
-  })
+    const d = event.data as Record<string, unknown>
+    const answer = (value: string, cancelled: boolean) =>
+      rustBridge.call('prompt_response', { prompt_id: d.prompt_id, value, cancelled })
+        .catch((err) => console.error('[IPC] Prompt answer failed:', err))
 
-  // Handle trigger_fired events — tell the renderer which macro to execute
-  rustBridge.on('trigger_fired', (data: unknown) => {
-    const d = data as Record<string, unknown>
-    console.log('[IPC] Trigger fired:', d.trigger_type, 'macro:', d.macro_id)
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('engine:event', 'trigger_fired', data)
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      await answer('', true)
+      return
+    }
+    // A trigger can start the macro while the window is in the tray
+    mainWindow.show()
+    mainWindow.focus()
+
+    if (d.type !== 'list') {
+      // Input prompt, PromptDialog in the renderer sends the answer
+      send()
+      return
+    }
+    const items = (d.items as string[]) || []
+    const controller = new AbortController()
+    listDialogs.set(d.prompt_id, controller)
+    try {
+      // A message box with one button per item
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: 'question',
+        title: (d.title as string) || 'KeyFlow',
+        message: (d.message as string) || '',
+        buttons: items.length > 0 ? items : ['OK'],
+        cancelId: -1,
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      const chosen = items[response]
+      await answer(chosen ?? '', chosen === undefined)
+    } catch (err) {
+      console.error('[IPC] Prompt handling failed:', err)
+      await answer('', true)
+    } finally {
+      listDialogs.delete(d.prompt_id)
     }
   })
 }

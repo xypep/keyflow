@@ -8,11 +8,10 @@ import { NodeGraphView } from '../workflow/NodeGraphView'
 import { DebugToolbar } from '../debugger/DebugToolbar'
 import { VariableInspector } from '../debugger/VariableInspector'
 import { SnapshotPanel } from '../history/SnapshotPanel'
-import { logExecution, ActionTiming } from '../../services/analyticsService'
+import { cancelMacro, runMacro } from '../../services/macroRunner'
 import { saveSnapshot } from '../../services/snapshotService'
 import { ExportDialog } from '../common/ExportDialog'
 import { TestWindow } from '../testwindow/TestWindow'
-import { useSettingsStore } from '../../store/settingsStore'
 
 type ViewMode = 'list' | 'graph'
 
@@ -23,8 +22,7 @@ export function Editor() {
   const [showTest, setShowTest] = useState(false)
   const selectedMacro = useMacroStore((s) => s.selectedMacro())
   const updateMacro = useMacroStore((s) => s.updateMacro)
-  const runningMacroId = useMacroStore((s) => s.runningMacroId)
-  const setRunningMacro = useMacroStore((s) => s.setRunningMacro)
+  const isRunning = useMacroStore((s) => s.runningMacroIds.includes(s.selectedMacroId ?? ''))
   const setActionStatus = useMacroStore((s) => s.setActionStatus)
   const clearActionStatuses = useMacroStore((s) => s.clearActionStatuses)
   const undo = useMacroStore((s) => s.undo)
@@ -35,7 +33,6 @@ export function Editor() {
   const navigateBack = useMacroStore((s) => s.navigateBack)
   const navigateForward = useMacroStore((s) => s.navigateForward)
   const debugActive = useDebugStore((s) => s.active)
-  const telegramBotToken = useSettingsStore((s) => s.telegramBotToken)
 
   // Check if macro has "Activate Neural Network" action — forces graph view
   const hasNeuralNetwork = useMemo(() => {
@@ -152,82 +149,24 @@ export function Editor() {
     )
   }
 
-  const isRunning = runningMacroId === selectedMacro.id
-
   const handleRun = async () => {
     if (isRunning || selectedMacro.actions.length === 0) return
 
     clearActionStatuses()
-    setRunningMacro(selectedMacro.id)
-
     // Mark all actions as pending
     selectedMacro.actions.forEach((a) => setActionStatus(a.id, 'pending'))
 
-    const startTime = Date.now()
-    const actionTimings: ActionTiming[] = []
-
-    try {
-      // Subscribe to engine events for live status updates
-      const unsubscribe = window.keyflow.engine.onEvent((event: string, data: unknown) => {
-        const d = data as Record<string, unknown>
-        if (event === 'action_started') {
-          setActionStatus(d.action_id as string, 'running')
-        } else if (event === 'action_completed') {
-          setActionStatus(d.action_id as string, 'done')
-          actionTimings.push({
-            actionId: d.action_id as string,
-            actionType: d.action_type as string,
-            durationMs: (d.duration_ms as number) || 0,
-            status: 'success',
-          })
-        } else if (event === 'action_error') {
-          setActionStatus(d.action_id as string, 'error')
-          actionTimings.push({
-            actionId: d.action_id as string,
-            actionType: d.action_type as string,
-            durationMs: 0,
-            status: 'error',
-            error: d.error as string,
-          })
-        }
-      })
-
-      await window.keyflow.engine.call('execute_macro', {
-        macro: {
-          id: selectedMacro.id,
-          name: selectedMacro.name,
-          actions: selectedMacro.actions,
-          variables: selectedMacro.variables,
-          ...(telegramBotToken ? { telegram_bot_token: telegramBotToken } : {}),
-        },
-      })
-
-      unsubscribe()
-
-      logExecution({
-        macroId: selectedMacro.id,
-        macroName: selectedMacro.name,
-        timestamp: startTime,
-        durationMs: Date.now() - startTime,
-        status: 'success',
-        triggerType: 'manual',
-        actionTimings,
-      })
-    } catch (err: any) {
-      console.error('Macro execution failed:', err)
-      logExecution({
-        macroId: selectedMacro.id,
-        macroName: selectedMacro.name,
-        timestamp: startTime,
-        durationMs: Date.now() - startTime,
-        status: 'error',
-        triggerType: 'manual',
-        error: err?.message || String(err),
-        actionTimings,
-      })
-    } finally {
-      setRunningMacro(null)
-    }
+    const result = await runMacro(selectedMacro, 'manual', (event, data) => {
+      const actionId = data.action_id as string
+      if (event === 'action_started') {
+        setActionStatus(actionId, 'running')
+      } else if (event === 'action_completed') {
+        setActionStatus(actionId, data.cancelled ? 'pending' : 'done')
+      } else if (event === 'action_error') {
+        setActionStatus(actionId, 'error')
+      }
+    })
+    if (result.status === 'error') console.error('Macro execution failed:', result.error)
   }
 
   return (
@@ -330,8 +269,8 @@ export function Editor() {
         <ToolbarButton
           label={isRunning ? '⏹ Stop' : '▶ Run'}
           accent
-          onClick={handleRun}
-          disabled={isRunning || debugActive || selectedMacro.actions.length === 0}
+          onClick={isRunning ? () => cancelMacro(selectedMacro.id) : handleRun}
+          disabled={!isRunning && (debugActive || selectedMacro.actions.length === 0)}
         />
         <DebugToolbar />
         <ToolbarButton

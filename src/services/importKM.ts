@@ -805,7 +805,7 @@ export function importKMMacros(xmlString: string): KMImportResult {
         if (triggerType.includes('HotKey') || triggerType.includes('KeyDown')) {
           triggers.push({ type: 'hotkey', config: { key: t.KeyCode || '', modifiers: [] } })
         } else if (triggerType.includes('TypedString')) {
-          triggers.push({ type: 'typed_string', config: { text: t.SimulatedKeystrokes || '' } })
+          triggers.push({ type: 'typed_string', config: { string: t.SimulatedKeystrokes || '' } })
         } else if (triggerType.includes('Application')) {
           triggers.push({ type: 'app_focus', config: { appName: t.Application || '' } })
         }

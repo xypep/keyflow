@@ -141,3 +141,84 @@ impl Layer for DenseLayer {
         self.neurons
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ndarray::array;
+
+    fn layer(activation: ActivationType) -> DenseLayer {
+        let mut layer = DenseLayer::new(2, 2, activation);
+        layer.weights = Tensor::D2(array![[0.5, -0.3], [0.8, 0.2]]);
+        layer.bias = Tensor::D1(array![0.1, -0.2]);
+        layer
+    }
+
+    fn close(a: &[f32], b: &[f32]) {
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            assert!((x - y).abs() < 1e-3, "{a:?} != {b:?}");
+        }
+    }
+
+    #[test]
+    fn forward_multiplies_weights_and_adds_bias() {
+        let x = Tensor::D1(array![1.0, 2.0]);
+        // z = [0.5 + 1.6 + 0.1, -0.3 + 0.4 - 0.2]
+        close(layer(ActivationType::None).forward(&x, false).as_slice(), &[2.2, -0.1]);
+        close(layer(ActivationType::ReLU).forward(&x, false).as_slice(), &[2.2, 0.0]);
+        close(layer(ActivationType::Tanh).forward(&x, false).as_slice(), &[2.2f32.tanh(), (-0.1f32).tanh()]);
+        let softmax = layer(ActivationType::Softmax).forward(&x, false);
+        close(&[softmax.as_slice().iter().sum()], &[1.0]);
+    }
+
+    /// Compare the gradients with the slope measured by small steps.
+    #[test]
+    fn backward_matches_numerical_gradient() {
+        const STEP: f32 = 1e-2;
+        let target = [0.3, -0.7];
+        let loss = |layer: &mut DenseLayer, x: &Tensor| -> f32 {
+            layer.forward(x, true).as_slice().iter().zip(target).map(|(o, t)| (o - t) * (o - t)).sum()
+        };
+        for activation in [ActivationType::None, ActivationType::ReLU, ActivationType::Sigmoid, ActivationType::Tanh] {
+            let mut layer = layer(activation);
+            let x = Tensor::D1(array![0.9, -0.4]);
+            let out = layer.forward(&x, true);
+            let grad: Vec<f32> = out.as_slice().iter().zip(target).map(|(o, t)| 2.0 * (o - t)).collect();
+            let grad_input = layer.backward(&Tensor::D1(Array1::from_vec(grad)));
+
+            for i in 0..2 {
+                let mut slope = |change: &dyn Fn(&mut DenseLayer, &mut Tensor, f32)| {
+                    let mut measure = |step: f32| {
+                        let (weights, bias, mut x) = (layer.weights.clone(), layer.bias.clone(), x.clone());
+                        change(&mut layer, &mut x, step);
+                        let result = loss(&mut layer, &x);
+                        (layer.weights, layer.bias) = (weights, bias);
+                        result
+                    };
+                    (measure(STEP) - measure(-STEP)) / (2.0 * STEP)
+                };
+                let by_input = slope(&|_, x, s| x.as_1d_mut()[i] += s);
+                let by_bias = slope(&|l, _, s| l.bias.as_1d_mut()[i] += s);
+                let by_weight = [0, 1].map(|j| slope(&|l, _, s| l.weights.as_2d_mut()[[i, j]] += s));
+                close(&[grad_input.as_slice()[i]], &[by_input]);
+                close(&[layer.grads()[1].as_slice()[i]], &[by_bias]);
+                close(&layer.grads()[0].as_2d().row(i).to_vec(), &by_weight);
+            }
+        }
+    }
+
+    #[test]
+    fn gradients_add_up_until_reset() {
+        let mut layer = layer(ActivationType::None);
+        let (x, grad) = (Tensor::D1(array![1.0, 2.0]), Tensor::D1(array![1.0, 0.5]));
+        for _ in 0..2 {
+            layer.forward(&x, true);
+            layer.backward(&grad);
+        }
+        close(layer.grads()[1].as_slice(), &[2.0, 1.0]);
+        layer.zero_grad();
+        assert!(layer.grads().iter().all(|g| g.as_slice().iter().all(|v| *v == 0.0)));
+        assert_eq!(layer.param_count(), 6);
+    }
+}

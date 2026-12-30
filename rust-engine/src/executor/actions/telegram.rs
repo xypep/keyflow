@@ -7,12 +7,14 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::io::Write;
 use std::process::Command;
-use std::os::windows::process::CommandExt;
 
 use crate::executor::{get_str, get_i64, ExecError};
+use crate::logging::mask_tokens;
+use crate::process::{decode_output, ps_escape, CommandRunner};
 
 type MacroVariables = HashMap<String, String>;
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -27,30 +29,24 @@ fn get_token(params: &Value) -> Result<String, ExecError> {
     Ok(token.to_string())
 }
 
-/// Escape a string for embedding in a PowerShell single-quoted string
-fn ps_escape(s: &str) -> String {
-    s.replace('\'', "''")
-}
-
-/// Replace {{varname}} placeholders with values from the vars map
-fn resolve(s: &str, vars: &MacroVariables) -> String {
-    let mut result = s.to_string();
-    for (k, v) in vars {
-        result = result.replace(&format!("{{{{{}}}}}", k), v);
+/// Run a PowerShell script and return its stdout, or an error string.
+/// The script finds the bot token in `$env:KF_TELEGRAM_TOKEN`: command lines
+/// are visible to every program of the user, environment variables are not.
+fn run_ps(script: &str, token: &str) -> Result<String, ExecError> {
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("KF_TELEGRAM_TOKEN", token);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    result
-}
-
-/// Run a PowerShell script and return its stdout, or an error string
-fn run_ps(script: &str) -> Result<String, ExecError> {
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
+    let output = cmd
+        .output_cancellable()
         .map_err(|e| ExecError::ActionError(format!("PowerShell launch failed: {}", e)))?;
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = decode_output(&output.stderr);
         // Strip ANSI/BOM artifacts and take only the first meaningful line
         let msg = stderr
             .lines()
@@ -61,10 +57,10 @@ fn run_ps(script: &str) -> Result<String, ExecError> {
             })
             .map(|l| l.trim().to_string())
             .unwrap_or_else(|| stderr.trim().to_string());
-        return Err(ExecError::ActionError(format!("Telegram error: {}", msg)));
+        return Err(ExecError::ActionError(mask_tokens(&format!("Telegram error: {}", msg))));
     }
 
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    Ok(decode_output(&output.stdout).trim().to_string())
 }
 
 // ── Action handlers ───────────────────────────────────────────
@@ -76,8 +72,8 @@ pub fn telegram_send_message(
     _stdout: &mut impl Write,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
-    let chat_id = resolve(get_str(params, "chatId", ""), vars);
-    let text = resolve(get_str(params, "text", ""), vars);
+    let chat_id = get_str(params, "chatId", "").to_string();
+    let text = get_str(params, "text", "").to_string();
     let parse_mode = get_str(params, "parseMode", "");
     let disable_notification = params
         .get("disableNotification")
@@ -106,7 +102,7 @@ $body = @{{
   {parse_mode}
 }} | ConvertTo-Json
 try {{
-  $r = Invoke-RestMethod -Uri 'https://api.telegram.org/bot{token}/sendMessage' -Method POST -ContentType 'application/json; charset=utf-8' -Body $body
+  $r = Invoke-RestMethod -Uri "https://api.telegram.org/bot$($env:KF_TELEGRAM_TOKEN)/sendMessage" -Method POST -ContentType 'application/json; charset=utf-8' -Body $body
   if (-not $r.ok) {{ throw $r.description }}
   Write-Output 'ok'
 }} catch {{
@@ -118,10 +114,9 @@ try {{
         text = ps_escape(&text),
         disable = if disable_notification { "$true" } else { "$false" },
         parse_mode = parse_mode_line,
-        token = ps_escape(&token),
     );
 
-    run_ps(&script)?;
+    run_ps(&script, &token)?;
     eprintln!("[Telegram] Message sent to chat {}", chat_id);
     Ok(())
 }
@@ -133,7 +128,7 @@ pub fn telegram_read_messages(
     _stdout: &mut impl Write,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
-    let chat_id = resolve(get_str(params, "chatId", ""), vars);
+    let chat_id = get_str(params, "chatId", "").to_string();
     let limit = get_i64(params, "limit", 10).min(100).max(1);
     let variable = get_str(params, "variable", "telegramMessages").to_string();
 
@@ -146,7 +141,7 @@ pub fn telegram_read_messages(
     let script = format!(
         r#"
 try {{
-  $r = Invoke-RestMethod -Uri 'https://api.telegram.org/bot{token}/getUpdates?limit={limit}'
+  $r = Invoke-RestMethod -Uri "https://api.telegram.org/bot$($env:KF_TELEGRAM_TOKEN)/getUpdates?limit={limit}"
   if (-not $r.ok) {{ throw $r.description }}
   $msgs = @($r.result | Where-Object {{ {filter} }} | ForEach-Object {{
     @{{
@@ -163,12 +158,11 @@ try {{
   exit 1
 }}
 "#,
-        token = ps_escape(&token),
         limit = limit,
         filter = filter,
     );
 
-    let output = run_ps(&script)?;
+    let output = run_ps(&script, &token)?;
     vars.insert(variable, if output.is_empty() { "[]".to_string() } else { output });
     eprintln!("[Telegram] Read messages done");
     Ok(())
@@ -181,9 +175,9 @@ pub fn telegram_send_photo(
     _stdout: &mut impl Write,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
-    let chat_id = resolve(get_str(params, "chatId", ""), vars);
-    let photo_path = resolve(get_str(params, "photoPath", ""), vars);
-    let caption = resolve(get_str(params, "caption", ""), vars);
+    let chat_id = get_str(params, "chatId", "").to_string();
+    let photo_path = get_str(params, "photoPath", "").to_string();
+    let caption = get_str(params, "caption", "").to_string();
 
     if chat_id.is_empty() {
         return Err(ExecError::ActionError("Telegram: chatId is required".into()));
@@ -206,7 +200,7 @@ try {{
     {caption}
     photo = Get-Item -LiteralPath '{path}'
   }}
-  $r = Invoke-RestMethod -Uri 'https://api.telegram.org/bot{token}/sendPhoto' -Method POST -Form $form
+  $r = Invoke-RestMethod -Uri "https://api.telegram.org/bot$($env:KF_TELEGRAM_TOKEN)/sendPhoto" -Method POST -Form $form
   if (-not $r.ok) {{ throw $r.description }}
   Write-Output 'ok'
 }} catch {{
@@ -217,10 +211,9 @@ try {{
         chat_id = ps_escape(&chat_id),
         caption = caption_line,
         path = ps_escape(&photo_path),
-        token = ps_escape(&token),
     );
 
-    run_ps(&script)?;
+    run_ps(&script, &token)?;
     eprintln!("[Telegram] Photo sent to chat {}", chat_id);
     Ok(())
 }
@@ -232,9 +225,9 @@ pub fn telegram_send_file(
     _stdout: &mut impl Write,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
-    let chat_id = resolve(get_str(params, "chatId", ""), vars);
-    let file_path = resolve(get_str(params, "filePath", ""), vars);
-    let caption = resolve(get_str(params, "caption", ""), vars);
+    let chat_id = get_str(params, "chatId", "").to_string();
+    let file_path = get_str(params, "filePath", "").to_string();
+    let caption = get_str(params, "caption", "").to_string();
 
     if chat_id.is_empty() {
         return Err(ExecError::ActionError("Telegram: chatId is required".into()));
@@ -257,7 +250,7 @@ try {{
     {caption}
     document = Get-Item -LiteralPath '{path}'
   }}
-  $r = Invoke-RestMethod -Uri 'https://api.telegram.org/bot{token}/sendDocument' -Method POST -Form $form
+  $r = Invoke-RestMethod -Uri "https://api.telegram.org/bot$($env:KF_TELEGRAM_TOKEN)/sendDocument" -Method POST -Form $form
   if (-not $r.ok) {{ throw $r.description }}
   Write-Output 'ok'
 }} catch {{
@@ -268,10 +261,9 @@ try {{
         chat_id = ps_escape(&chat_id),
         caption = caption_line,
         path = ps_escape(&file_path),
-        token = ps_escape(&token),
     );
 
-    run_ps(&script)?;
+    run_ps(&script, &token)?;
     eprintln!("[Telegram] File sent to chat {}", chat_id);
     Ok(())
 }
@@ -290,7 +282,7 @@ pub fn telegram_get_updates(
     let script = format!(
         r#"
 try {{
-  $r = Invoke-RestMethod -Uri 'https://api.telegram.org/bot{token}/getUpdates?limit={limit}&timeout={timeout}'
+  $r = Invoke-RestMethod -Uri "https://api.telegram.org/bot$($env:KF_TELEGRAM_TOKEN)/getUpdates?limit={limit}&timeout={timeout}"
   if (-not $r.ok) {{ throw $r.description }}
   $r.result | ConvertTo-Json -Compress -Depth 10
 }} catch {{
@@ -298,12 +290,11 @@ try {{
   exit 1
 }}
 "#,
-        token = ps_escape(&token),
         limit = limit,
         timeout = timeout,
     );
 
-    let output = run_ps(&script)?;
+    let output = run_ps(&script, &token)?;
     vars.insert(variable, if output.is_empty() { "[]".to_string() } else { output });
     eprintln!("[Telegram] Got updates");
     Ok(())
@@ -316,9 +307,9 @@ pub fn telegram_reply_to_message(
     _stdout: &mut impl Write,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
-    let chat_id = resolve(get_str(params, "chatId", ""), vars);
-    let message_id_str = resolve(get_str(params, "messageId", ""), vars);
-    let text = resolve(get_str(params, "text", ""), vars);
+    let chat_id = get_str(params, "chatId", "").to_string();
+    let message_id_str = get_str(params, "messageId", "").to_string();
+    let text = get_str(params, "text", "").to_string();
     let parse_mode = get_str(params, "parseMode", "");
 
     if chat_id.is_empty() {
@@ -347,7 +338,7 @@ $body = @{{
   {parse_mode}
 }} | ConvertTo-Json
 try {{
-  $r = Invoke-RestMethod -Uri 'https://api.telegram.org/bot{token}/sendMessage' -Method POST -ContentType 'application/json; charset=utf-8' -Body $body
+  $r = Invoke-RestMethod -Uri "https://api.telegram.org/bot$($env:KF_TELEGRAM_TOKEN)/sendMessage" -Method POST -ContentType 'application/json; charset=utf-8' -Body $body
   if (-not $r.ok) {{ throw $r.description }}
   Write-Output 'ok'
 }} catch {{
@@ -359,10 +350,9 @@ try {{
         text = ps_escape(&text),
         msg_id = message_id,
         parse_mode = parse_mode_line,
-        token = ps_escape(&token),
     );
 
-    run_ps(&script)?;
+    run_ps(&script, &token)?;
     eprintln!("[Telegram] Reply sent to message {} in chat {}", message_id, chat_id);
     Ok(())
 }

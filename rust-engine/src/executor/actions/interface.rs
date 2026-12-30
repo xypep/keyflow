@@ -52,6 +52,9 @@ pub fn insert_text_by_pasting(text: &str) -> Result<(), String> {
 
 /// Move mouse to position and click
 pub fn move_click_mouse(x: i32, y: i32, button: &str, click_type: &str) -> Result<(), String> {
+    if click_type == "none" {
+        return mouse::move_to(x, y);
+    }
     let btn = MouseButton::from_str(button)?;
     let double = click_type == "double";
     mouse::move_and_click(x, y, btn, double)
@@ -76,11 +79,4 @@ pub fn scroll_wheel(direction: &str, amount: i32) -> Result<(), String> {
         _ => return Err(format!("Unknown scroll direction: {}", direction)),
     };
     mouse::scroll(scroll_amount)
-}
-
-/// Pause execution for a duration
-pub fn pause(duration_ms: u64) -> Result<(), String> {
-    eprintln!("[Action] Pausing for {}ms", duration_ms);
-    thread::sleep(Duration::from_millis(duration_ms));
-    Ok(())
 }

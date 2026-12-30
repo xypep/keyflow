@@ -1,8 +1,12 @@
+use crate::logging::brief;
+#[cfg(windows)]
+use crate::process::{ps_escape, CommandRunner};
+#[cfg(windows)]
 use std::process::Command;
 
 /// Display text in an overlay window (using PowerShell WPF)
 pub fn display_text(text: &str, duration_ms: u64, font_size: u32) -> Result<(), String> {
-    eprintln!("[Text] Displaying: '{}' for {}ms at {}px", text, duration_ms, font_size);
+    eprintln!("[Text] Displaying {} for {}ms at {}px", brief(text), duration_ms, font_size);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -40,7 +44,7 @@ $timer.Start()
 
 $window.ShowDialog() | Out-Null
             "#,
-            text.replace('\'', "''").replace('\n', "`n"),
+            ps_escape(text),
             font_size,
             duration_ms,
         );
@@ -48,7 +52,7 @@ $window.ShowDialog() | Out-Null
         Command::new("powershell")
             .args(["-NoProfile", "-STA", "-Command", &script])
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn_detached()
             .map_err(|e| format!("Failed to display text: {}", e))?;
     }
     Ok(())
