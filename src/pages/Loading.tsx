@@ -79,7 +79,7 @@ export function Loading() {
       void wait(1000).then(() => setPhase('is-word is-list is-hint'))
     }
 
-    const finish = () => useUiStore.getState().go('dashboard')
+    const finish = () => { const { go, openedFile } = useUiStore.getState(); go(openedFile ? 'import' : 'dashboard') }
 
     const leave = (how: 'auto' | 'pointer' | 'key') => {
       if (leaving) return

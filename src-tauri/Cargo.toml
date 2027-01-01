@@ -18,3 +18,6 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 # Reads the data of the Electron version
 rusty-leveldb = "4"
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3", features = ["fileapi", "shellapi", "winbase"] }

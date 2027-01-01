@@ -62,7 +62,8 @@ keyflow/
 | Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Telegram, OCR, Image-Match |
 | Triggers | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String. Den Telegram-Trigger kennt die Engine nicht |
 | Tools | Debugger (Step/Continue), Testfenster, Recorder, Dashboard, Insights (Nutzung, Protokoll, Profiler), Snapshots/Diff |
-| Import/Export | Keyboard Maestro (Import + Export), Power Automate, KeyFlow v1 |
+| Import/Export | `.keyflow` (auch per Doppelklick, mit Rechte-Übersicht), Keyboard Maestro (Import + Export), Power Automate, KeyFlow v1 |
+| Installer | `npx tauri build`, NSIS, Ergänzungen in `src-tauri/installer.nsh` |
 | NN-Agent | Graph-Editor, Property-Panel, Agent-Toolbar, Rust-NN-Engine, Templates (u. a. Cookie Clicker), RPCs `start/pause/resume/reset_agent`, `save/load_weights` |
 
 ### 🟡 Nur Stub / unvollständig

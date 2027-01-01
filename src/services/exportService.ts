@@ -3,7 +3,7 @@
  *
  * A .keyflow file is a ZIP containing:
  * - macro.json - the macro definition
- * - dependencies/ - sub-macros referenced by "Execute Macro" actions
+ * - dependencies/ - the macros it starts
  * - manifest.json - metadata (version, author, created date, description)
  */
 
@@ -31,7 +31,7 @@ export interface ExportOptions {
 }
 
 /**
- * Find all macros referenced by "execute_macro" actions recursively.
+ * Find all macros that it starts, also through others.
  */
 function findDependencies(macro: Macro, allMacros: Macro[], visited = new Set<string>()): Macro[] {
   const deps: Macro[] = []
@@ -39,7 +39,7 @@ function findDependencies(macro: Macro, allMacros: Macro[], visited = new Set<st
 
   const scanActions = (actions: MacroAction[]) => {
     for (const action of actions) {
-      if (action.type === 'execute_macro') {
+      if (action.type === 'trigger_macro_by_name' || action.type === 'execute_macro') {
         const macroName = (action.params.macroName as string) || ''
         const dep = allMacros.find(m => m.name === macroName && !visited.has(m.id))
         if (dep) {

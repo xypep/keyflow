@@ -2,11 +2,13 @@
 
 mod event_queue;
 mod legacy;
+mod opened;
 mod storage;
 mod window;
 
 use event_queue::EventQueue;
 use keyflow_engine::{Engine, Events};
+use opened::{Opened, OpenedFile};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -15,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use storage::{Loaded, Storage};
 use tauri::async_runtime::spawn_blocking;
+use tauri::ipc::Response;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
@@ -123,6 +126,25 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// A `.keyflow` file that was opened in Windows and not shown yet
+#[tauri::command]
+fn take_opened_file(opened: State<Opened>) -> Option<OpenedFile> {
+    opened.take()
+}
+
+#[tauri::command]
+async fn read_opened_file(opened: State<'_, Opened>, id: u32) -> Result<Response, String> {
+    let path = opened.path(id)?;
+    background(move || opened::read(&path)).await?.map(Response::new)
+}
+
+/// After the import
+#[tauri::command]
+async fn trash_opened_file(opened: State<'_, Opened>, id: u32) -> Result<(), String> {
+    let path = opened.path(id)?;
+    background(move || opened::trash(&path)).await?
+}
+
 /// Returns the state Windows really has afterwards.
 #[tauri::command]
 fn set_auto_launch(app: AppHandle, enabled: bool) -> Result<bool, String> {
@@ -178,10 +200,20 @@ fn data_dir() -> Option<PathBuf> {
 
 fn main() {
     tauri::Builder::default()
+        // A second start can come before the rest is ready
+        .manage(Opened::default())
         // Two engines would take the hotkeys from each other
-        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // `keyflow.exe --quit` ends a running KeyFlow, e.g. for an update
-            if args.iter().any(|a| a == "--quit") { quit(app) } else { window::show(app) }
+            if args.iter().any(|a| a == "--quit") {
+                return quit(app);
+            }
+            if app.state::<Opened>().from_args(&args, cwd.as_ref()) {
+                if let Some(state) = app.try_state::<KeyFlow>() {
+                    state.events.push("app:file-opened", json!({}));
+                }
+            }
+            window::show(app)
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -189,12 +221,15 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             engine_call, next_events, storage_load, storage_read, storage_write,
             file_dialog, open_external, set_auto_launch, get_auto_launch, set_tray_behaviour, ready_to_quit,
+            take_opened_file, read_opened_file, trash_opened_file,
         ])
         .setup(|app| {
             if std::env::args().any(|a| a == "--quit") {
                 app.handle().exit(0); // Nothing was running
                 return Ok(());
             }
+            let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+            app.state::<Opened>().from_args(&args, &std::env::current_dir().unwrap_or_default());
             let events = Arc::new(EventQueue::default());
             let (queue, handle) = (Arc::clone(&events), app.handle().clone());
             let engine = Engine::new(Events::new(move |name, data| {

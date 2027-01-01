@@ -9,7 +9,7 @@
 | 3a – Umbau auf Tauri 2 | ✅ | Electron ist raus, Engine läuft in der App. 105 Rust- und 58 Frontend-Tests grün, Smoke-Test 6 von 6. |
 | 3b – Redesign | ✅ | Alle Ansichten nach `design/`, hell und dunkel, mit Startanimation. 107 Rust- und 97 Frontend-Tests grün, Smoke-Test 6 von 6 |
 | 4 – Automatischer Action-Test | ✅ | 169 Actions: 106 ok, 0 fehlgeschlagen, 48 Stubs, 15 übersprungen. Alle 7 Trigger-Arten und der Not-Aus laufen, rund 25 Fehler behoben. Offen: seltener Tippfehler bei `€` in Notepad |
-| 5 – Release-Build | offen | |
+| 5 – Release-Build | ✅ | Installer mit 4,1 MB. Doppelklick auf `.keyflow` zeigt eine Vorschau mit Rechte-Übersicht. Installation, Update und Deinstallation in der VM geprüft |
 | 6 – Kleine Features | offen | |
 
 ## Baseline (Etappe 1, 2026-12-30)
@@ -472,4 +472,63 @@ Trigger und Not-Aus          22 Prüfungen, 0 failed
 App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed
 Funktionen auf dem Desktop   23 Prüfungen, 0 failed
 Smoke-Test in Notepad        5/6, 6/6, 5/6 (siehe „Offen“)
+```
+
+## Release-Build und `.keyflow`-Dateien (Etappe 5, 2027-01-01)
+
+`npx tauri build` legt den Installer unter `target/release/bundle/nsis/KeyFlow_0.1.0_x64-setup.exe` ab (4,1 MB, Englisch und Deutsch, ohne Administratorrechte). In dieser VM dauert der erste Build rund 13 Minuten, danach 4 bis 5.
+
+### Anforderungen
+
+| Punkt | Ergebnis |
+|---|---|
+| NSIS-Installer | ✅ |
+| Dateiverknüpfung und nur eine Instanz | ✅ Eine laufende App übernimmt die Datei, auch aus dem Tray |
+| Doppelklick zeigt die Vorschau | ✅ Nichts wird ohne Klick auf „Import“ hinzugefügt, importierte Makros sind ausgeschaltet |
+| Rechte-Übersicht (TODO #20) | ✅ Sortiert nach Gefahr, auch für Actions in Blöcken und mitgelieferte Makros. Jede Zeile öffnet die ungekürzten Skripte, Pfade und Adressen. Ein Test verlangt für jede Action eine Einstufung, unbekannte Actions lösen eine Warnung aus |
+| Datei in den Papierkorb | ✅ Abschaltbar in der Vorschau und in den Einstellungen |
+| Test in der VM | ✅ siehe unten |
+
+### Doppelklick-Test mit der installierten App
+
+| Schritt | Ergebnis |
+|---|---|
+| Installation (ohne Oberfläche) | 4 s, `.keyflow` zeigt auf die App |
+| Datei öffnen, App läuft nicht | Vorschau erscheint, noch nichts importiert |
+| Datei mit Skript und Löschen in einem Block, Internet und Telegram im zweiten Makro | Alle Rechte stehen in der Übersicht, das ganze Skript ist lesbar |
+| Import | 2 Makros, ausgeschaltet, Datei liegt im Papierkorb |
+| Echter Doppelklick im Explorer, App im Tray | Fenster kommt nach vorn, weiter nur 1 Prozess |
+| Papierkorb ausgeschaltet | Datei bleibt liegen |
+| Beschädigte Datei | Fehlermeldung, nichts importiert |
+| Update bei laufender App | App beendet sich selbst, die letzte Änderung ist gespeichert |
+| Deinstallation | Programm und Verknüpfung sind weg, die Makros bleiben |
+
+### Entscheidungen
+
+- **Papierkorb:** Es trifft jede per Doppelklick geöffnete Datei, nicht nur die aus dem Downloads-Ordner. Die Vorschau sagt es vorher. Dateien, die in KeyFlow selbst ausgewählt werden, bleiben liegen. Auf Laufwerken ohne Papierkorb (Netzwerk, USB) bleibt die Datei ebenfalls, Windows würde sie dort endgültig löschen.
+- Die Oberfläche erfährt nur Name und Nummer der Datei. Sie kann keine anderen Dateien lesen oder wegwerfen.
+- `lto = "thin"` statt `true`, damit der Build mit 4 GB RAM auskommt.
+
+### Dabei gefunden und behoben
+
+- Der Export nahm nur Makros mit, die über `execute_macro` gestartet werden. Diese Action funktioniert nicht, `trigger_macro_by_name` fehlte.
+- Dateien mit beschädigtem oder fremdem Inhalt werden jetzt beim Lesen geprüft. Vorher landeten sie ungeprüft in der Oberfläche.
+
+### Offen
+
+- Der Installer ist nicht signiert. Windows warnt beim Start einer heruntergeladenen Datei („Unbekannter Herausgeber“).
+- Die Installation lief im Test ohne Oberfläche. Das Installationsfenster selbst wurde geöffnet, aber nicht durchgeklickt.
+- „Anwendungsdaten löschen“ bei der Deinstallation entfernt nur den Browser-Cache. Makros und Einstellungen in `%APPDATA%\KeyFlow` bleiben immer.
+- Wer mehrere Dateien auf einmal öffnet, sieht nur die letzte.
+- Im Leerlauf braucht der Release-Build 126 MB privaten Speicher und 3 % eines Kerns, also so viel wie der Debug-Build.
+
+### Testausgabe
+
+```
+Installer und Doppelklick    17 Prüfungen, 0 failed
+cargo test --workspace       13 (App) + 101 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
+npx vitest run               15 Dateien, 112 passed
+npx tsc --noEmit             0 Fehler
+App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed
+Funktionen auf dem Desktop   23 Prüfungen, 0 failed
 ```

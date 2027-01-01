@@ -84,6 +84,21 @@
 .scr-import .im-hk-text b { color: var(--text-1); font-weight: var(--fw-medium); }
 .scr-import .im-hk-row.is-resolved .select-trigger, .scr-import .im-hk-row.is-resolved > button:last-child { display: none; }
 
+/* ---- what the macros can do ---- */
+.scr-import .im-perm-none { padding: var(--sp-2) var(--sp-2_5); font-size: var(--text-sm); color: var(--text-3); }
+.scr-import .im-perm summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-2_5); border-radius: var(--r-md); cursor: pointer; list-style: none; font-size: var(--text-sm); color: var(--text-1); transition: background-color var(--d-fast) var(--ease); }
+.scr-import .im-perm summary::-webkit-details-marker { display: none; }
+@media (hover: hover) and (pointer: fine) { .scr-import .im-perm summary:hover { background: var(--bg-hover); } }
+.scr-import .im-perm summary .icon { flex-shrink: 0; color: var(--text-4); }
+.scr-import .im-perm summary .icon:last-child { transition: transform 180ms var(--ease-out); }
+.scr-import .im-perm[open] summary .icon:last-child { transform: rotate(90deg); }
+.scr-import .im-perm[data-severe] .im-perm-label { color: var(--danger-text); font-weight: var(--fw-medium); }
+.scr-import .im-perm[data-severe] summary .icon:first-child { color: var(--danger-text); }
+.scr-import .im-perm ul { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-2_5) var(--sp-3) 32px; list-style: none; font-size: var(--text-xs); color: var(--text-2); }
+.scr-import .im-perm-in { color: var(--text-4); }
+.scr-import .im-perm pre { max-height: 220px; margin: var(--sp-1) 0 0; padding: var(--sp-2); overflow: auto; border-radius: var(--r-md); background: var(--bg-well); font-family: var(--font-mono); color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.scr-import .im-perm pre:empty { display: none; }
+
 /* ---- summary ---- */
 .scr-import .im-sum { display: flex; flex-direction: column; gap: 2px; }
 .scr-import .im-sum-row { display: flex; align-items: center; justify-content: space-between; height: 26px; font-size: var(--text-sm); color: var(--text-2); }
@@ -105,4 +120,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .scr-import .im-source:active { transform: none; }
+  .scr-import .im-perm summary .icon:last-child { transition: none; }
 }

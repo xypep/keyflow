@@ -73,6 +73,12 @@ export function installBridge(): void {
       setAutoLaunch: (enabled) => call('set_auto_launch', { enabled }),
       getAutoLaunch: () => call('get_auto_launch'),
       openExternal: (url) => call('open_external', { url }),
+      onFileOpened: (callback) => onEvent((event) => {
+        if (event === 'app:file-opened') callback()
+      }),
+      takeOpenedFile: () => call('take_opened_file'),
+      readOpenedFile: (id) => call('read_opened_file', { id }),
+      trashOpenedFile: (id) => call('trash_opened_file', { id }),
     },
     window: {
       minimize: () => appWindow.minimize(),

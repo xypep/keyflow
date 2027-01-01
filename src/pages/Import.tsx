@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TriggerLabel } from '../components/TriggerLabel'
-import { Button, Empty, Icon, PageHead, Select, Tactile, toast, type IconName } from '../components/ui'
-import { flattenActions } from '../models/actionInfo'
+import { Button, Empty, Icon, PageHead, Select, Switch, Tactile, toast, type IconName } from '../components/ui'
+import { actionName, flattenActions } from '../models/actionInfo'
+import { findPermissions, fullDetails, type UsedPermission } from '../models/permissions'
 import { SOURCES, addImportedMacros, readImportFile, type ImportPreview, type ImportSource } from '../services/importFile'
 import { openMacro } from '../services/runtime'
 import { useMacroStore } from '../store/macroStore'
+import { useSettingsStore } from '../store/settingsStore'
 import { useUiStore } from '../store/uiStore'
 import { plural } from '../utils/format'
 
@@ -18,28 +20,49 @@ export function Import() {
   const [left, setLeft] = useState(new Set<number>())
   const [groupId, setGroupId] = useState(NEW_GROUP)
   const [over, setOver] = useState(false)
+  /** Number of the file if it was opened in Windows. Only those can be cleaned up. */
+  const [openedId, setOpenedId] = useState<number | null>(null)
+  const opened = useUiStore((s) => s.openedFile)
+  const { trashImported, setSetting } = useSettingsStore()
   const groups = useMacroStore((s) => s.groups)
   const picker = useRef<HTMLInputElement>(null)
 
-  const reset = () => { setFile(null); setPreview(null); setLeft(new Set()) }
-  const read = async (chosen: File | undefined) => {
+  const reset = () => { setFile(null); setPreview(null); setLeft(new Set()); setOpenedId(null) }
+  const failed = (err: unknown) => setPreview({ source, macros: [], details: [], unsupported: 0, warnings: [], errors: [err instanceof Error ? err.message : String(err)] })
+  const read = async (chosen: File | undefined, id: number | null = null) => {
     if (!chosen) return
     setLeft(new Set())
     setFile(chosen)
+    setOpenedId(id)
     try {
       const result = await readImportFile(chosen, source)
       setPreview(result)
       setSource(result.source)
     } catch (err) {
-      setPreview({ source, macros: [], details: [], unsupported: 0, warnings: [], errors: [String(err)] })
+      failed(err)
     }
   }
+  useEffect(() => {
+    if (!opened) return
+    useUiStore.setState({ openedFile: null })
+    window.keyflow.app.readOpenedFile(opened.id).then(
+      (data) => read(new File([data], opened.name), opened.id),
+      (err) => { reset(); setFile(new File([], opened.name)); failed(err) },
+    )
+  }, [opened])
   const choose = () => picker.current?.click()
   const macros = preview?.macros.filter((_, i) => !left.has(i)) ?? []
+  const permissions = findPermissions(macros)
+
+  const cleanUp = (id: number, name: string) => window.keyflow.app.trashOpenedFile(id).then(
+    () => toast(`“${name}” is in the recycle bin`, { type: 'info' }),
+    (err) => toast(`“${name}” stays where it is`, { type: 'warning', description: err.message }),
+  )
 
   const finish = () => {
     const ids = addImportedMacros(macros, groupId === NEW_GROUP ? { name: file!.name.replace(/\.\w+$/, '') } : { id: groupId })
     toast(`${plural(ids.length, 'macro')} imported`, { type: 'success', description: 'They are disabled until you switch them on.' })
+    if (openedId !== null && trashImported) void cleanUp(openedId, file!.name)
     reset()
     if (ids.length === 1) openMacro(ids[0])
     else useUiStore.getState().go('macros')
@@ -58,7 +81,8 @@ export function Import() {
         <input ref={picker} type="file" hidden accept={SOURCES[source].extensions.join(',')} onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
         <div className="im-grid">
           <div className="im-main">
-            <section className="panel" aria-labelledby="im-src-t">
+            {/* A file opened in Windows needs no choice, what it can do should be seen first */}
+            {openedId === null && <section className="panel" aria-labelledby="im-src-t">
               <div className="panel-head"><h2 id="im-src-t" className="panel-title">Source</h2></div>
               <div className="im-sources" role="radiogroup" aria-label="Source">
                 {(Object.keys(SOURCES) as ImportSource[]).map((s) => (
@@ -73,7 +97,7 @@ export function Import() {
                   </button>
                 ))}
               </div>
-            </section>
+            </section>}
             {!file || !preview ? (
               <div className="card im-drop"><Empty icon="import" title="Choose a file" actions={<Button variant="primary" icon="folder" onClick={choose}>Choose file</Button>}>Or drop it here.</Empty></div>
             ) : <>
@@ -94,7 +118,8 @@ export function Import() {
               </section>
               {preview.errors.map((e) => <div key={e} className="im-safety is-error" role="alert"><Icon name="alert-circle" size={14} /><span>{e}</span></div>)}
               {preview.macros.length > 0 && <>
-                <div className="im-safety" role="note"><Icon name="alert-triangle" size={14} /><span><b>Imported macros run with your permissions.</b> Check scripts and web requests before you enable them.</span></div>
+                <div className="im-safety" role="note"><Icon name="alert-triangle" size={14} /><span><b>Imported macros run with your permissions.</b> Only import files from people you trust.</span></div>
+                <Permissions permissions={permissions} />
                 <section className="panel" aria-labelledby="im-c-t">
                   <div className="panel-head">
                     <h2 id="im-c-t" className="panel-title">Contents</h2>
@@ -145,6 +170,10 @@ export function Import() {
                   <span className="field-label">Into group</span>
                   <Select label="Into group" width="100%" value={groupId} onChange={setGroupId} options={[{ value: NEW_GROUP, label: 'New group' }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />
                 </div>
+                {openedId !== null && <>
+                  <div className="divider" />
+                  <Switch size="sm" showLabel label="Move the file to the recycle bin afterwards" checked={trashImported} onChange={(on) => setSetting('trashImported', on)} />
+                </>}
               </div>
               <div className="im-actions">
                 <Button disabled={!file} onClick={reset}>Cancel</Button>
@@ -156,6 +185,28 @@ export function Import() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** What the chosen macros may do. Every row opens to the actions behind it. */
+function Permissions({ permissions }: { permissions: UsedPermission[] }) {
+  return (
+    <section className="panel" aria-labelledby="im-p-t">
+      <div className="panel-head"><h2 id="im-p-t" className="panel-title">What they can do</h2></div>
+      <div className="card im-list">
+        {permissions.length === 0 && <p className="im-perm-none">Nothing outside of KeyFlow except showing messages and arranging windows.</p>}
+        {permissions.map(({ label, icon, severe, uses }) => (
+          <details key={label} className="im-perm" data-severe={severe || undefined}>
+            <summary><Icon name={icon} size={14} /><span className="im-perm-label">{label}</span><span className="im-acts">{plural(uses.length, 'action')}</span><Icon name="chevron-right" size={12} /></summary>
+            <ul>
+              {uses.map(({ macro, action }, i) => (
+                <li key={i}><span>{actionName(action.type)} <span className="im-perm-in">in {macro}</span></span><pre>{fullDetails(action)}</pre></li>
+              ))}
+            </ul>
+          </details>
+        ))}
+      </div>
+    </section>
   )
 }
 

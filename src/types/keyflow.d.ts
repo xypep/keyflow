@@ -10,6 +10,12 @@ export interface KeyFlowStorage {
   write: (name: string, data: unknown) => Promise<void>
 }
 
+/** The page never gets the path */
+export interface OpenedFile {
+  id: number
+  name: string
+}
+
 export interface KeyFlowApp {
   onSaveBeforeQuit: (callback: () => void) => () => void
   readyToQuit: () => Promise<void>
@@ -17,6 +23,13 @@ export interface KeyFlowApp {
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   getAutoLaunch: () => Promise<boolean>
   openExternal: (url: string) => Promise<void>
+  /** A .keyflow file was opened in Windows, ask for it with `takeOpenedFile` */
+  onFileOpened: (callback: () => void) => () => void
+  /** Each file is returned once */
+  takeOpenedFile: () => Promise<OpenedFile | null>
+  readOpenedFile: (id: number) => Promise<ArrayBuffer>
+  /** Into the recycle bin. Fails where there is none. */
+  trashOpenedFile: (id: number) => Promise<void>
 }
 
 /** The window has no frame of its own, the page draws the buttons. */

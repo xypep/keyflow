@@ -139,12 +139,12 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 
 ### Etappe 5 – Release-Build + `.keyflow`-Verknüpfung
 
-- [ ] `tauri build` → NSIS-Installer
-- [ ] Dateiverknüpfung `.keyflow` (Tauri-Bundle-Config) + Single-Instance-Plugin
-- [ ] Doppelklick auf `.keyflow` → **Import-Vorschau** (kein Direktimport)
-- [ ] TODO #20: Import-Vorschau zeigt, was das Makro darf (Skripte, Dateien löschen, Internet, Telegram), auch für verschachtelte Actions und mitgelieferte Makros
-- [ ] Nach Import: Datei in den Papierkorb – **per Setting abschaltbar**
-- [ ] Installer in der VM installieren, Testdatei doppelklicken, Ergebnis prüfen
+- [x] `tauri build` → NSIS-Installer
+- [x] Dateiverknüpfung `.keyflow` (Tauri-Bundle-Config) + Single-Instance-Plugin
+- [x] Doppelklick auf `.keyflow` → **Import-Vorschau** (kein Direktimport)
+- [x] TODO #20: Import-Vorschau zeigt, was das Makro darf (Skripte, Dateien löschen, Internet, Telegram), auch für verschachtelte Actions und mitgelieferte Makros
+- [x] Nach Import: Datei in den Papierkorb – **per Setting abschaltbar**
+- [x] Installer in der VM installieren, Testdatei doppelklicken, Ergebnis prüfen
 
 **Fertig wenn:** Installer gebaut, Doppelklick-Test dokumentiert im Gespräch.
 
@@ -178,7 +178,7 @@ Kommt zuletzt: Scheitert hier etwas, steht die Tauri-Version aus Etappe 5 trotzd
   - Lehre aus dem alten Versuch (`2026-03-28_KeyFlow-dashboard-mockup-design/`): Nachbau nach Screenshots war ungenau → exakte Werte bzw. Code-Export aus dem Design-Tool mitgeben
 
 - [ ] JS-Engine für `Execute JavaScript`: `rquickjs` (schnell, ES2023) oder `boa` (reines Rust, langsamer)
-- [ ] Papierkorb beim Import: immer oder nur aus dem Downloads-Ordner?
+- [x] Papierkorb beim Import: immer oder nur aus dem Downloads-Ordner? → bei jedem Doppelklick, mit Schalter in der Vorschau (Vorschlag aus Etappe 5, vom Nutzer noch nicht bestätigt)
 - [ ] Endung bleibt `.keyflow` (Empfehlung) – bestätigen
 
 ## 6. `/goal`-Bedingungen

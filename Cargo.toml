@@ -8,5 +8,6 @@ debug = false
 
 [profile.release]
 opt-level = 3
-lto = true
+# "true" needs more memory than small machines have
+lto = "thin"
 strip = true

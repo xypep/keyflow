@@ -161,6 +161,19 @@ function startTraySync(): () => void {
   })
 }
 
+/** Show the preview of a file that was opened in Windows. */
+async function showOpenedFile() {
+  try {
+    const openedFile = await window.keyflow.app.takeOpenedFile()
+    if (!openedFile) return
+    useUiStore.setState({ openedFile })
+    // The start animation goes on to the preview by itself
+    if (useUiStore.getState().page !== 'loading') useUiStore.getState().go('import')
+  } catch (err) {
+    console.error('[App] The opened file is unknown:', err)
+  }
+}
+
 function onAgentEvent(event: string, d: EventData) {
   const agent = useAgentStore.getState()
   if (event === 'agent:metrics') agent.updateMetrics(d as unknown as AgentMetrics)
@@ -182,6 +195,7 @@ export function startRuntime(): () => void {
       else if (event.startsWith('test_')) onTestEvent(event, (data ?? {}) as EventData)
       else if (event.startsWith('agent:')) onAgentEvent(event, (data ?? {}) as EventData)
     }),
+    app.onFileOpened(() => void showOpenedFile()),
     // Quit in the tray menu
     app.onSaveBeforeQuit(async () => {
       persistMacroState()
@@ -189,6 +203,8 @@ export function startRuntime(): () => void {
       await app.readyToQuit()
     }),
   ]
+  // KeyFlow itself may have been started with a file
+  void showOpenedFile()
   return () => stops.forEach((stop) => stop())
 }
 

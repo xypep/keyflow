@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
+import type { OpenedFile } from '../types/keyflow'
 import { useSettingsStore } from './settingsStore'
 
 export type Page =
@@ -18,6 +19,8 @@ interface UiStore {
   paletteOpen: boolean
   engine: 'starting' | 'connected' | 'offline'
   emergencyKey: string
+  /** Opened in Windows, waits for the import page */
+  openedFile: OpenedFile | null
   go: (page: Page, more?: Partial<Pick<UiStore, 'editorTab' | 'settingsSection' | 'insightsTab'>>) => void
 }
 
@@ -30,6 +33,7 @@ export const useUiStore = create<UiStore>((set) => ({
   paletteOpen: false,
   engine: 'starting',
   emergencyKey: '',
+  openedFile: null,
   go: (page, more) => set((state) => ({
     page,
     paletteOpen: false,
