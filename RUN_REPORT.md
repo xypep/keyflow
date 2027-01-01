@@ -10,7 +10,7 @@
 | 3b – Redesign | ✅ | Alle Ansichten nach `design/`, hell und dunkel, mit Startanimation. 107 Rust- und 97 Frontend-Tests grün, Smoke-Test 6 von 6 |
 | 4 – Automatischer Action-Test | ✅ | 169 Actions: 106 ok, 0 fehlgeschlagen, 48 Stubs, 15 übersprungen. Alle 7 Trigger-Arten und der Not-Aus laufen, rund 25 Fehler behoben. Offen: seltener Tippfehler bei `€` in Notepad |
 | 5 – Release-Build | ✅ | Installer mit 4,1 MB. Doppelklick auf `.keyflow` zeigt eine Vorschau mit Rechte-Übersicht. Installation, Update und Deinstallation in der VM geprüft |
-| 6 – Kleine Features | 🟡 | Ask AI, Approval, Telegram-Trigger, AI-Template und Setup-Datei sind fertig und gegen einen nachgebauten Server getestet. Installer neu gebaut. Es fehlen die Tests mit echtem API-Key und Test-Bot |
+| 6 – Kleine Features | 🟡 | Ask AI, Approval, Telegram-Trigger, AI-Template und Setup-Datei sind fertig und gegen einen nachgebauten Server getestet. Installer neu gebaut. Claude ist mit echtem Key geprüft. Es fehlen ChatGPT, Ollama und ein Test-Bot |
 
 ## Baseline (Etappe 1, 2026-12-30)
 
@@ -562,11 +562,19 @@ Funktionen auf dem Desktop   23 Prüfungen, 0 failed
 - **Telegram:** Nachrichten, die vor dem Start von KeyFlow kamen, starten nichts. Das Makro bekommt `%telegramText%`, `%telegramSender%` und `%telegramChatId%`. Ohne Trigger fragt KeyFlow bei Telegram nicht nach.
 - Debug-Builds lassen sich mit `KEYFLOW_TEST_SERVICES` auf einen nachgebauten Server umlenken. Im Release gibt es das nicht.
 
+### Echter Test mit Claude
+
+In der Release-App, mit einem zeitlich begrenzten Key des Nutzers:
+
+- `claude-opus-5-6` (1,4 s) und `claude-haiku-5-5` (0,7 s) geben den verlangten Text mit Umlauten und `€` genau zurück.
+- Template: Text in einem fremden Programm markiert, Strg+Umschalt+Y, nach 2,8 s steht die Erklärung im Fenster.
+- Ein falscher Key und ein unbekanntes Modell werden verständlich gemeldet.
+- Der Key steht in keiner Datei der App und nicht im Log.
+
 ### Aufgabe für den Nutzer: echte Tests
 
 | Test | So geht es | Richtig ist |
 |---|---|---|
-| Claude | Settings → AI services, Key einfügen. Dann das Template „Explain Selection with AI“ anlegen, einschalten, Text markieren, Strg+Umschalt+Y | Die Antwort erscheint im Fenster |
 | ChatGPT | Settings → AI services, Key einfügen. In „Ask AI“ den Dienst ChatGPT wählen | Antwort in der Variable. Die vorgeschlagenen Modellnamen stammen aus der Doku von OpenAI und sind ungetestet |
 | Ollama | Ollama starten, `ollama pull llama3.2`, Dienst Ollama wählen | Antwort ohne Internet |
 | Telegram-Trigger | Bot bei @BotFather anlegen, Token unter Settings → Telegram, Trigger mit der eigenen Chat-ID anlegen, dem Bot schreiben | Das Makro startet in 1 bis 2 Sekunden. Von einem anderen Konto aus passiert nichts |
@@ -598,7 +606,7 @@ Installer und Doppelklick    20 Prüfungen, 0 failed
 
 ### Offene Punkte aus allen Etappen
 
-1. Echte Tests mit API-Key und Test-Bot, siehe oben.
+1. Echte Tests mit ChatGPT, Ollama und einem Telegram-Bot, siehe oben.
 2. `type_text` tippt in Notepad selten ein falsches Zeichen statt `€`.
 3. 43 Actions fehlen und melden das als Fehler, 5 arbeiten nur zum Teil. Die größten Gruppen sind Browser (13) und Bildbearbeitung (11).
 4. Der Installer ist nicht signiert, Windows warnt vor einer heruntergeladenen Datei.
