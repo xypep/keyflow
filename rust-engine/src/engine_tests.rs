@@ -200,6 +200,22 @@ fn loops_can_be_left_in_every_mode() {
 }
 
 #[test]
+fn missing_actions_fail_instead_of_doing_nothing() {
+    for (method, done) in [("execute_macro", "execution_complete"), ("test_macro", "test_finished"), ("debug_macro", "debug_finished")] {
+        let test = Test::new();
+        let set = json!({ "id": "after", "type": "set_variable", "params": { "variable": "x", "value": "1" } });
+        test.start(method, "m", json!([{ "id": "a", "type": "crop_image", "params": {} }, set]));
+        if method == "debug_macro" {
+            test.event("debug_paused");
+            test.call("debug_continue", json!({})).unwrap();
+        }
+        let end = test.event(done);
+        assert!(end["error"].as_str().unwrap_or_default().contains("\"crop image\" is not available yet"), "{method}: {end}");
+        assert!(!format!("{:?}", test.output.0.0.lock().unwrap()).contains("after"), "{method} went on");
+    }
+}
+
+#[test]
 fn debugging_steps_through_and_stops() {
     let test = Test::new();
     let set = |id: &str| json!({ "id": id, "type": "set_variable", "params": { "name": "v", "variable": "v", "value": id } });

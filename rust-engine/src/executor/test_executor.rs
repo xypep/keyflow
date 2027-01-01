@@ -211,6 +211,7 @@ fn sandbox_dispatch(
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     let map_err = |e: String| ExecError::ActionError(e);
+    super::check_available(&action.action_type)?;
     let params = &resolve_params(&action.action_type, &action.params, vars);
 
     match action.action_type.as_str() {

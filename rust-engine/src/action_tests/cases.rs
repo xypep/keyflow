@@ -171,22 +171,15 @@ fn flow(lab: &mut Lab) {
     lab.works("import_error", |l| l.one("import_error", json!({ "originalType": "x" })).map(|_| ()));
     lab.note("import_error", "Platzhalter, wird übersprungen");
 
-    lab.stub("set_action_delay", "wird gespeichert, aber nie angewendet", |l| {
-        let run = l.run(json!([act("set_action_delay", json!({ "delay": 400 })), mark("a"), mark("b")]), json!({}), &[]);
-        ensure(run.took.as_millis() >= 400, "no delay")
-    });
-    for (kind, params) in [("execute_macro", json!({ "macroName": "no such macro" })), ("execute_subroutine", json!({ "subroutineName": "no such macro" }))] {
-        lab.stub(kind, "ruft kein Makro auf und meldet trotzdem Erfolg", |l| match l.one(kind, params) { Err(_) => Ok(()), Ok(r) => ensure(r.event("trigger_macro_request").is_some(), "nothing happened") });
-    }
-    lab.stub("return_from_subroutine", "beendet das Makro, der Wert kommt nirgends an", |l| {
-        let r = l.run(json!([act("return_from_subroutine", json!({ "returnValue": "x" }))]), json!({}), &[]);
-        ensure(r.events.iter().any(|(_, d)| d.to_string().contains("\"x\"")), "value lost")
-    });
-    lab.stub("semaphore_lock", "sperrt nichts", |l| { let lock = act("semaphore_lock", json!({ "semaphoreName": "s", "timeout": 300 })); let r = l.run(json!([lock, lock]), json!({}), &[]); ensure(r.took.as_millis() >= 300 || r.result.is_err(), "no lock") });
-    lab.stub("semaphore_unlock", "gibt nichts frei", |l| ensure(l.one("semaphore_unlock", json!({ "semaphoreName": "never locked" })).is_err(), "no error"));
+    lab.missing("set_action_delay", "keine Wartezeit zwischen Actions");
+    lab.missing("execute_macro", "ruft kein Makro auf");
+    lab.missing("execute_subroutine", "ruft kein Makro auf");
+    lab.missing("return_from_subroutine", "es gibt keine Subroutinen");
+    lab.missing("semaphore_lock", "es gibt keine Sperren");
+    lab.missing("semaphore_unlock", "es gibt keine Sperren");
     lab.stub("debugger_breakpoint", "hält nirgends an, auch nicht beim Debuggen", |_| Err("see debug_executor.rs".into()));
-    lab.stub("clear_typed_string_buffer", "Ereignis ohne Empfänger", |l| { let r = l.one("clear_typed_string_buffer", json!({}))?; ensure(r.event("clear_typed_string_buffer").is_none(), "only an event") });
-    lab.stub("activate_neural_network", "die Engine kennt diese Action nicht", |l| l.one("activate_neural_network", json!({})).map(|_| ()));
+    lab.missing("clear_typed_string_buffer", "Textkürzel lassen sich nicht zurücksetzen");
+    lab.missing("activate_neural_network", "der Agent hat eine eigene Seite");
 
     // The page carries these out. That it does was checked in the running app.
     for (kind, params, event, data) in [
@@ -235,11 +228,7 @@ fn files(lab: &mut Lab) {
         for attribute in ["modified", "created"] { let t: u64 = get(l, "in.txt", attribute)?.parse().map_err(|e| format!("{e}"))?; ensure(now.abs_diff(t) < 600, format!("{attribute} is {t}"))?; }
         Ok(())
     });
-    lab.stub("set_file_attribute", "ändert nichts an der Datei", |l| {
-        fresh("attr.txt", "");
-        l.one("set_file_attribute", json!({ "path": path("attr.txt"), "attribute": "readonly", "value": "true" }))?;
-        ensure(std::fs::metadata(path("attr.txt")).unwrap().permissions().readonly(), "still writable")
-    });
+    lab.missing("set_file_attribute", "ändert keine Attribute");
     lab.works("delete_file", |l| { fresh("del.txt", ""); l.one("delete_file", json!({ "path": path("del.txt") }))?; ensure(!exists("del.txt"), "still there")?; ensure(l.one("delete_file", json!({ "path": path("del.txt") })).is_err(), "no error for a missing file") });
     lab.works("recursive_delete", |l| { l.one("recursive_delete", json!({ "path": path("folder copy") }))?; ensure(!exists("folder copy") && exists("a b/sub/x.txt"), "wrong folder") });
     lab.works("trash_file", |l| {
@@ -330,13 +319,10 @@ fn clipboard(lab: &mut Lab) {
         ensure(!has_format(rtf), "still formatted")?; same(clip(), "bold")
     });
     lab.works("display_clipboard", |l| { set_clipboard_text("show me")?; l.one("display_clipboard", json!({}))?; overlay() });
-    lab.stub("set_clipboard_to_image", "ändert die Zwischenablage nicht", |l| { set_clipboard_text("old")?; l.one("set_clipboard_to_image", json!({ "imagePath": path("no.bmp") }))?; ensure(has_format(CF_DIB), "no image") });
-    lab.stub("set_clipboard_to_file_ref", "ändert die Zwischenablage nicht", |l| { set_clipboard_text("old")?; l.one("set_clipboard_to_file_ref", json!({ "path": exe() }))?; ensure(has_format(CF_HDROP), "no file") });
-    lab.stub("set_clipboard_to_past", "es gibt keinen Verlauf", |l| { set_clipboard_text("first")?; set_clipboard_text("second")?; l.one("set_clipboard_to_past", json!({ "index": 1 }))?; same(clip(), "first") });
-    lab.stub("apply_style_to_clipboard", "ändert die Zwischenablage nicht", |l| {
-        set_clipboard_text("plain")?; l.one("apply_style_to_clipboard", json!({ "bold": true }))?;
-        ensure(has_format(unsafe { RegisterClipboardFormatW("Rich Text Format\0".encode_utf16().collect::<Vec<_>>().as_ptr()) }), "not formatted")
-    });
+    lab.missing("set_clipboard_to_image", "kein Bild in der Zwischenablage");
+    lab.missing("set_clipboard_to_file_ref", "keine Dateien in der Zwischenablage");
+    lab.missing("set_clipboard_to_past", "es gibt keinen Verlauf");
+    lab.missing("apply_style_to_clipboard", "kein formatierter Text");
 }
 
 /// The text window of display_text appears and goes away again
@@ -381,8 +367,8 @@ fn input(lab: &mut Lab) {
         l.one("scroll_wheel", json!({ "direction": "down", "amount": 1 }))?; logged("wheel -120")
     });
     lab.works("pause", |l| { let r = l.one("pause", json!({ "duration": 400 }))?; ensure((400..1500).contains(&r.took.as_millis()), format!("{:?}", r.took)) });
-    lab.stub("type_modifiers", "wartet nur, drückt keine Taste", |l| { prepare(false); l.one("type_modifiers", json!({ "modifiers": ["shift"], "duration": 100 }))?; ensure(wait_for(0.5, || log_of(TITLE).contains("key ShiftKey")), "no key") });
-    lab.stub("simulate_hardware_key", "sendet keine Taste", |l| { prepare(false); l.one("simulate_hardware_key", json!({ "scanCode": 30, "action": "press" }))?; ensure(wait_for(0.5, || log_of(TITLE).contains("scan 30")), "no key") });
+    lab.missing("type_modifiers", "drückt keine Taste");
+    lab.missing("simulate_hardware_key", "sendet keine Taste");
     for (kind, key) in [("media_play_pause", "MediaPlayPause"), ("media_next_track", "MediaNextTrack"), ("media_prev_track", "MediaPreviousTrack"), ("media_stop", "MediaStop")] {
         lab.works(kind, |l| { prepare(false); l.one(kind, json!({}))?; ensure(wait_for(3.0, || log_of(TITLE).contains(&format!("keyup {key}"))), log_of(TITLE)) });
         lab.note(kind, "die Taste kommt an, ein Player lief nicht");
@@ -448,7 +434,7 @@ fn windows(lab: &mut Lab) {
         });
     }
     lab.note("activate_next_app", "dasselbe wie activate_last_app");
-    lab.stub("hide_other_apps", "minimiert nichts", |l| { prepare(false); l.one("hide_other_apps", json!({}))?; ensure(wait_for(0.7, || unsafe { IsIconic(window(OTHER)) } != 0), "still open") });
+    lab.missing("hide_other_apps", "minimiert nichts");
     let desktop = || ["WorkerW", "Progman"].contains(&class_of(front()).as_str()) || unsafe { IsIconic(window(OTHER)) != 0 };
     lab.works("hide_all_apps", |l| { prepare(false); l.one("hide_all_apps", json!({}))?; ensure(wait_for(3.0, desktop), format!("“{}” is in front", text_of(front()))) });
     lab.works("show_all_apps", |l| {
@@ -493,7 +479,7 @@ fn prompts(lab: &mut Lab) {
         // The answer arrives, but the page knows only text and list
         lab.stub(kind, what, |l| { l.answer = json!("x"); vars(l, kind, json!({ "title": "t", "html": "<b>x</b>", "variable": "x" }), json!({}), &[("x", "x")])?; Err("PromptDialog.tsx shows a text field".into()) });
     }
-    lab.stub("display_progress", "Ereignis ohne Empfänger", |l| { let r = l.one("display_progress", json!({ "title": "t", "progress": 5, "operation": "show" }))?; ensure(r.event("display_progress").is_none(), "only an event") });
+    lab.missing("display_progress", "keine Anzeige");
 }
 
 fn execute(lab: &mut Lab) {
@@ -542,14 +528,10 @@ fn image(lab: &mut Lab) {
         run.result?; ensure(run.vars[0].contains("Hello KeyFlow"), format!("read {:?}", run.vars[0]))
     });
     for kind in ["create_image", "resize_image", "resize_image_to_fit", "crop_image", "rotate_image", "flip_image", "trim_image", "composite_image", "draw_shape", "resize_canvas"] {
-        lab.stub(kind, "Bildbearbeitung fehlt (B11)", |l| {
-            let _ = std::fs::remove_file(path("out.bmp"));
-            l.one(kind, json!({ "imagePath": path("part.bmp"), "basePath": path("part.bmp"), "overlayPath": path("part.bmp"), "savePath": path("out.bmp"), "width": 20, "height": 20, "maxWidth": 20, "maxHeight": 20 }))?;
-            ensure(exists("out.bmp"), "no picture")
-        });
+        lab.missing(kind, "Bildbearbeitung fehlt (B11)");
     }
-    lab.stub("get_image_size", "setzt immer 0 × 0 (B11)", |l| vars(l, "get_image_size", json!({ "imagePath": path("part.bmp"), "widthVariable": "w", "heightVariable": "h" }), json!({}), &[("w", "60"), ("h", "40")]));
-    lab.stub("highlight_location", "Ereignis ohne Empfänger", |l| { let r = l.one("highlight_location", json!({ "x": 1, "y": 1 }))?; ensure(r.event("highlight_location").is_none(), "only an event") });
+    lab.missing("get_image_size", "Bildbearbeitung fehlt (B11)");
+    lab.missing("highlight_location", "keine Anzeige");
 }
 
 fn notify(lab: &mut Lab) {
@@ -656,8 +638,7 @@ fn web(lab: &mut Lab) {
         for _ in 0..3 { if let Some(h) = edge() { close(h); wait_for(3.0, || edge() != Some(h)); } }
     }
     for kind in ["new_browser_tab", "next_browser_tab", "prev_browser_tab", "select_browser_tab", "set_browser_url", "get_browser_field", "set_browser_field", "set_browser_checkbox", "submit_browser_form", "click_browser_link", "focus_browser_field", "wait_for_browser_load", "execute_js_in_browser"] {
-        // Without a browser window each of them should fail
-        lab.stub(kind, "Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg", |l| ensure(l.one(kind, json!({ "url": format!("{base}/tab"), "fieldName": "x", "variable": "v", "script": "return 1", "timeout": 100 })).is_err(), "no error"));
+        lab.missing(kind, "Browser-Steuerung fehlt (B10)");
     }
     for kind in ["telegram_send_message", "telegram_read_messages", "telegram_send_photo", "telegram_send_file", "telegram_get_updates", "telegram_reply_to_message"] {
         lab.skip(kind, "kein Bot-Token in der VM");
@@ -686,7 +667,7 @@ fn system(lab: &mut Lab) {
         let _ = lab.one("set_volume", json!({ "action": if before >= 1000 { "mute" } else { "unmute" } }));
     }
     lab.skip("set_brightness", "kein Monitor mit Helligkeitsregler");
-    lab.stub("set_audio_device", "schaltet nichts um", |l| ensure(l.one("set_audio_device", json!({ "deviceName": "no such device" })).is_err(), "no error"));
+    lab.missing("set_audio_device", "schaltet nichts um");
 
     let light = |name: &str| String::from_utf8_lossy(&Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v", name]).creation_flags(0x0800_0000).output().unwrap().stdout).contains("0x1");
     let themes = || (light("AppsUseLightTheme"), light("SystemUsesLightTheme"));

@@ -252,7 +252,7 @@ Der Test liegt in `rust-engine/src/action_tests/` und übernimmt für gut eine M
 cargo test -p keyflow-engine every_action -- --ignored --nocapture
 ```
 
-Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder ein Stub plötzlich etwas bewirkt. So bleibt die Tabelle unten wahr.
+Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder ein Stub keinen Fehler mehr meldet. So bleibt die Tabelle unten wahr.
 
 ### Anforderungen
 
@@ -279,7 +279,8 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 
 ### Offen
 
-- **Stubs melden Erfolg.** Ein Makro mit einer der 48 Actions läuft durch, ohne dass etwas passiert und ohne Hinweis.
+- 43 der 48 Stubs fehlen ganz. Sie melden seit dem Nachtrag `The action "…" is not available yet` und halten das Makro an, auch im Testfenster und im Debugger. Importierte Makros mit solchen Actions brechen deshalb an dieser Stelle ab, außer in „Try/Catch“.
+- 5 Stubs laufen weiter durch, weil sie einen Teil ihrer Arbeit tun oder den Ablauf nicht verfälschen: `prompt_for_file`, `custom_html_prompt` und `prompt_for_screen_rectangle` liefern die Antwort aus einem Textfeld, `log` schreibt nur in die Ausgabe der Engine, `debugger_breakpoint` hält nicht an.
 - `type_text` tippt in Notepad selten ein falsches Zeichen (statt `€` das Zeichen danach). In 2 von 18 Läufen, beide Male im ersten Notepad nach dem Start der App. Notepad schlägt das Zeichen erst nach, wenn es die Taste verarbeitet, und die Pause von 30 ms reicht auf dieser VM nicht immer. Einfügen ist nicht betroffen.
 - Ton wurde nicht gehört, nur der Aufruf geprüft. Für die Medientasten lief kein Player.
 - Nicht getestet: Telegram (kein Token), Helligkeit und Auflösung (der Bildschirm der VM kann beides nicht).
@@ -295,13 +296,13 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `filter_clipboard` | x |  |  |  |  |
 | `named_clipboard_save` | x |  |  |  |  |
 | `named_clipboard_restore` | x |  |  |  |  |
-| `set_clipboard_to_image` |  |  | x |  | ändert die Zwischenablage nicht |
+| `set_clipboard_to_image` |  |  | x |  | kein Bild in der Zwischenablage, meldet einen Fehler |
 | `display_clipboard` | x |  |  |  |  |
 | `search_replace_clipboard` | x |  |  |  |  |
-| `set_clipboard_to_past` |  |  | x |  | es gibt keinen Verlauf |
+| `set_clipboard_to_past` |  |  | x |  | es gibt keinen Verlauf, meldet einen Fehler |
 | `remove_clipboard_flavors` | x |  |  |  |  |
-| `apply_style_to_clipboard` |  |  | x |  | ändert die Zwischenablage nicht |
-| `set_clipboard_to_file_ref` |  |  | x |  | ändert die Zwischenablage nicht |
+| `apply_style_to_clipboard` |  |  | x |  | kein formatierter Text, meldet einen Fehler |
+| `set_clipboard_to_file_ref` |  |  | x |  | keine Dateien in der Zwischenablage, meldet einen Fehler |
 | `type_keystroke` | x |  |  |  |  |
 | `type_text` | x |  |  |  |  |
 | `insert_text_by_pasting` | x |  |  |  |  |
@@ -309,15 +310,15 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `press_button` | x |  |  |  |  |
 | `scroll_wheel` | x |  |  |  |  |
 | `pause` | x |  |  |  |  |
-| `type_modifiers` |  |  | x |  | wartet nur, drückt keine Taste |
-| `simulate_hardware_key` |  |  | x |  | sendet keine Taste |
+| `type_modifiers` |  |  | x |  | drückt keine Taste, meldet einen Fehler |
+| `simulate_hardware_key` |  |  | x |  | sendet keine Taste, meldet einen Fehler |
 | `if_then_else` | x |  |  |  |  |
 | `repeat` | x |  |  |  |  |
 | `while_loop` | x |  |  |  |  |
 | `until_loop` | x |  |  |  |  |
 | `for_each` | x |  |  |  |  |
 | `try_catch` | x |  |  |  |  |
-| `execute_macro` |  |  | x |  | ruft kein Makro auf und meldet trotzdem Erfolg |
+| `execute_macro` |  |  | x |  | ruft kein Makro auf, meldet einen Fehler |
 | `cancel_macro` | x |  |  |  |  |
 | `comment` | x |  |  |  |  |
 | `group` | x |  |  |  |  |
@@ -327,19 +328,19 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `continue_loop` | x |  |  |  |  |
 | `throw` | x |  |  |  |  |
 | `assert` | x |  |  |  |  |
-| `set_action_delay` |  |  | x |  | wird gespeichert, aber nie angewendet |
+| `set_action_delay` |  |  | x |  | keine Wartezeit zwischen Actions, meldet einen Fehler |
 | `retry_this_loop` | x |  |  |  |  |
-| `execute_subroutine` |  |  | x |  | ruft kein Makro auf und meldet trotzdem Erfolg |
-| `return_from_subroutine` |  |  | x |  | beendet das Makro, der Wert kommt nirgends an |
-| `semaphore_lock` |  |  | x |  | sperrt nichts |
-| `semaphore_unlock` |  |  | x |  | gibt nichts frei |
+| `execute_subroutine` |  |  | x |  | ruft kein Makro auf, meldet einen Fehler |
+| `return_from_subroutine` |  |  | x |  | es gibt keine Subroutinen, meldet einen Fehler |
+| `semaphore_lock` |  |  | x |  | es gibt keine Sperren, meldet einen Fehler |
+| `semaphore_unlock` |  |  | x |  | es gibt keine Sperren, meldet einen Fehler |
 | `trigger_macro_by_name` | x |  |  |  |  |
 | `cancel_specific_macro` | x |  |  |  |  |
 | `cancel_all_macros` | x |  |  |  |  |
 | `cancel_other_macros` | x |  |  |  |  |
 | `enable_disable_macro` | x |  |  |  |  |
 | `debugger_breakpoint` |  |  | x |  | hält nirgends an, auch nicht beim Debuggen |
-| `clear_typed_string_buffer` |  |  | x |  | Ereignis ohne Empfänger |
+| `clear_typed_string_buffer` |  |  | x |  | Textkürzel lassen sich nicht zurücksetzen, meldet einen Fehler |
 | `open_file` | x |  |  |  |  |
 | `move_file` | x |  |  |  |  |
 | `copy_file` | x |  |  |  |  |
@@ -353,7 +354,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `duplicate_file` | x |  |  |  |  |
 | `reveal_file` | x |  |  |  |  |
 | `create_unique_file` | x |  |  |  |  |
-| `set_file_attribute` |  |  | x |  | ändert nichts an der Datei |
+| `set_file_attribute` |  |  | x |  | ändert keine Attribute, meldet einen Fehler |
 | `recursive_delete` | x |  |  |  |  |
 | `activate_app` | x |  |  |  |  |
 | `quit_app` | x |  |  |  |  |
@@ -368,7 +369,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `sleep_screen` |  |  |  | x | Sperrliste, nie ausgeführt |
 | `wake_screen` | x |  |  |  | Eingabe kommt an, der Bildschirm war nicht aus (sleep_screen ist gesperrt) |
 | `toggle_mute` | x |  |  |  |  |
-| `set_audio_device` |  |  | x |  | schaltet nichts um |
+| `set_audio_device` |  |  | x |  | schaltet nichts um, meldet einen Fehler |
 | `set_dark_mode` | x |  |  |  |  |
 | `set_screen_resolution` |  |  |  | x | der Bildschirm kann nur 1280 × 800 |
 | `set_desktop_image` | x |  |  |  |  |
@@ -378,7 +379,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `quit_all_apps` |  |  |  | x | Sperrliste, nie ausgeführt |
 | `quit_other_apps` |  |  |  | x | Sperrliste, nie ausgeführt |
 | `hide_all_apps` | x |  |  |  |  |
-| `hide_other_apps` |  |  | x |  | minimiert nichts |
+| `hide_other_apps` |  |  | x |  | minimiert nichts, meldet einen Fehler |
 | `show_all_apps` | x |  |  |  |  |
 | `system_notification` | x |  |  |  |  |
 | `alert` | x |  |  |  |  |
@@ -402,7 +403,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `http_request` | x |  |  |  |  |
 | `search_the_web` | x |  |  |  |  |
 | `display_text` | x |  |  |  |  |
-| `highlight_location` |  |  | x |  | Ereignis ohne Empfänger |
+| `highlight_location` |  |  | x |  | keine Anzeige, meldet einen Fehler |
 | `execute_shell_script` | x |  |  |  |  |
 | `execute_javascript` | x |  |  |  |  |
 | `find_image_on_screen` | x |  |  |  |  |
@@ -415,7 +416,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `prompt_for_file` |  |  | x |  | fragt nur mit einem Textfeld, ohne Dateiauswahl |
 | `prompt_for_screen_rectangle` |  |  | x |  | zeigt ein Textfeld statt einer Auswahl auf dem Bildschirm |
 | `custom_html_prompt` |  |  | x |  | zeigt ein Textfeld statt des HTML |
-| `display_progress` |  |  | x |  | Ereignis ohne Empfänger |
+| `display_progress` |  |  | x |  | keine Anzeige, meldet einen Fehler |
 | `manipulate_window` | x |  |  |  |  |
 | `bring_window_to_front` | x |  |  |  |  |
 | `select_window` | x |  |  |  |  |
@@ -425,30 +426,30 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `media_next_track` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
 | `media_prev_track` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
 | `media_stop` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
-| `new_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `next_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `prev_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `select_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `set_browser_url` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `get_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `set_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `set_browser_checkbox` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `submit_browser_form` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `click_browser_link` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `focus_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `wait_for_browser_load` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `execute_js_in_browser` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
-| `create_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `resize_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `resize_image_to_fit` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `crop_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `rotate_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `flip_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `trim_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `composite_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `draw_shape` |  |  | x |  | Bildbearbeitung fehlt (B11) |
-| `get_image_size` |  |  | x |  | setzt immer 0 × 0 (B11) |
-| `resize_canvas` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `new_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `next_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `prev_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `select_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `set_browser_url` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `get_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `set_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `set_browser_checkbox` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `submit_browser_form` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `click_browser_link` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `focus_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `wait_for_browser_load` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `execute_js_in_browser` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet einen Fehler |
+| `create_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `resize_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `resize_image_to_fit` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `crop_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `rotate_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `flip_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `trim_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `composite_image` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `draw_shape` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `get_image_size` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
+| `resize_canvas` |  |  | x |  | Bildbearbeitung fehlt (B11), meldet einen Fehler |
 | `telegram_send_message` |  |  |  | x | kein Bot-Token in der VM |
 | `telegram_read_messages` |  |  |  | x | kein Bot-Token in der VM |
 | `telegram_send_photo` |  |  |  | x | kein Bot-Token in der VM |
@@ -456,15 +457,15 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `telegram_get_updates` |  |  |  | x | kein Bot-Token in der VM |
 | `telegram_reply_to_message` |  |  |  | x | kein Bot-Token in der VM |
 | `import_error` | x |  |  |  | Platzhalter, wird übersprungen |
-| `activate_neural_network` |  |  | x |  | die Engine kennt diese Action nicht |
+| `activate_neural_network` |  |  | x |  | der Agent hat eine eigene Seite, meldet einen Fehler |
 | **Summe: 169** | **106** | **0** | **48** | **15** | |
 
 ### Testausgabe
 
 ```
-Action-Test auf dem Desktop  169 Actions: 106 ok, 0 failed, 48 stub, 15 skipped (74 s)
-cargo test --workspace       10 (App) + 100 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
-Desktop-Sitzung (Engine)     96 passed; 0 failed; 4 filtered out (Prozess-Tests)
+Action-Test auf dem Desktop  169 Actions: 106 ok, 0 failed, 48 stub, 15 skipped (71 s)
+cargo test --workspace       10 (App) + 101 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
+Desktop-Sitzung (Engine)     97 passed; 0 failed; 4 filtered out (Prozess-Tests)
 npx vitest run               13 Dateien, 99 passed
 npx tsc --noEmit             0 Fehler
 Trigger und Not-Aus          22 Prüfungen, 0 failed

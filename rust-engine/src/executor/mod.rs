@@ -325,6 +325,31 @@ fn run_block(
     }
 }
 
+/// Actions that the editor offers but that do nothing yet. They fail, so that
+/// nobody relies on a macro that only seems to work.
+const UNAVAILABLE: &[&str] = &[
+    "execute_macro", "execute_subroutine", "return_from_subroutine", "semaphore_lock", "semaphore_unlock",
+    "set_action_delay", "clear_typed_string_buffer", "set_clipboard_to_image", "set_clipboard_to_file_ref",
+    "set_clipboard_to_past", "apply_style_to_clipboard", "set_file_attribute", "type_modifiers",
+    "simulate_hardware_key", "set_audio_device", "hide_other_apps", "display_progress", "highlight_location",
+    "activate_neural_network",
+    // Need a connection to the browser (B10)
+    "new_browser_tab", "next_browser_tab", "prev_browser_tab", "select_browser_tab", "set_browser_url",
+    "get_browser_field", "set_browser_field", "set_browser_checkbox", "submit_browser_form",
+    "click_browser_link", "focus_browser_field", "wait_for_browser_load", "execute_js_in_browser",
+    // Need an image library (B11)
+    "create_image", "resize_image", "resize_image_to_fit", "crop_image", "rotate_image", "flip_image",
+    "trim_image", "composite_image", "draw_shape", "resize_canvas", "get_image_size",
+];
+
+/// The error of an action that is not implemented
+fn check_available(action_type: &str) -> Result<(), ExecError> {
+    if UNAVAILABLE.contains(&action_type) {
+        return Err(ExecError::ActionError(format!("The action \"{}\" is not available yet", action_type.replace('_', " "))));
+    }
+    Ok(())
+}
+
 /// Dispatch to the correct action handler
 fn run_action(
     action: &Action,
@@ -334,6 +359,7 @@ fn run_action(
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     let map_err = |e: String| ExecError::ActionError(e);
+    check_available(&action.action_type)?;
 
     match action.action_type.as_str() {
         // ── Clipboard actions ──
@@ -402,13 +428,6 @@ fn run_action(
         // ── Control Flow ──
         "if_then_else" | "repeat" | "while_loop" | "until_loop" | "for_each" | "try_catch" | "group" | "switch_case" => {
             run_block(action, params, vars, &mut |list, vars| execute_action_list(list, vars, events, prompt_state))
-        }
-
-        "execute_macro" => {
-            let macro_name = get_str(params, "macroName", "");
-            eprintln!("[ControlFlow] Execute Macro '{}' - not yet implemented (needs macro lookup)", macro_name);
-            // TODO: Phase 6+ will need a macro registry to look up and execute other macros
-            Ok(())
         }
 
         "cancel_macro" => {
@@ -753,32 +772,6 @@ fn run_action(
                 Ok(())
             }
         }
-        "set_action_delay" => {
-            let delay = get_i64(params, "delay", 0);
-            eprintln!("[ControlFlow] Set action delay: {}ms (stored but not yet applied globally)", delay);
-            vars.insert("__action_delay".to_string(), delay.to_string());
-            Ok(())
-        }
-        "execute_subroutine" => {
-            let name = get_str(params, "subroutineName", "");
-            eprintln!("[ControlFlow] Execute subroutine '{}' - requires macro registry", name);
-            Ok(())
-        }
-        "return_from_subroutine" => {
-            let value = get_str(params, "returnValue", "");
-            vars.insert("__return_value".to_string(), value.to_string());
-            Err(ExecError::Cancelled) // Exit current macro execution
-        }
-        "semaphore_lock" => {
-            let name = get_str(params, "semaphoreName", "default");
-            eprintln!("[ControlFlow] Semaphore lock '{}' - not yet implemented", name);
-            Ok(())
-        }
-        "semaphore_unlock" => {
-            let name = get_str(params, "semaphoreName", "default");
-            eprintln!("[ControlFlow] Semaphore unlock '{}' - not yet implemented", name);
-            Ok(())
-        }
         "retry_this_loop" => {
             Err(ExecError::Retry)
         }
@@ -899,15 +892,6 @@ fn run_action(
             let text = actions::clipboard::display_clipboard().map_err(map_err)?;
             actions::text::display_text(&text, 3000, 24).map_err(map_err)
         }
-        "set_clipboard_to_past" => {
-            eprintln!("[Clipboard] Set to past clipboard - requires clipboard history");
-            Ok(())
-        }
-        "set_clipboard_to_image" => {
-            let path = get_str(params, "imagePath", "");
-            eprintln!("[Clipboard] Set clipboard to image: {} - not yet fully implemented", path);
-            Ok(())
-        }
 
         // ── B5: File Extensions ──
         "rename_file" => {
@@ -937,13 +921,6 @@ fn run_action(
             let path = get_str(params, "path", "");
             actions::file_ops::recursive_delete(path).map_err(map_err)
         }
-        "set_file_attribute" => {
-            let path = get_str(params, "path", "");
-            let attribute = get_str(params, "attribute", "readonly");
-            let value = get_str(params, "value", "true");
-            eprintln!("[FileOps] Set attribute '{}' = '{}' on: {}", attribute, value, path);
-            Ok(())
-        }
 
         // ── B6: System Extensions ──
         "restart_computer" => actions::system::restart_computer().map_err(map_err),
@@ -970,11 +947,6 @@ fn run_action(
             let height = get_i64(params, "height", 1080) as i32;
             actions::system::set_screen_resolution(width, height).map_err(map_err)
         }
-        "set_audio_device" => {
-            let device = get_str(params, "deviceName", "");
-            eprintln!("[System] Set audio device: {} - not yet implemented", device);
-            Ok(())
-        }
         "activate_last_app" => actions::system::activate_last_app().map_err(map_err),
         "activate_next_app" => actions::system::activate_next_app().map_err(map_err),
         "hide_all_apps" => actions::system::hide_all_apps().map_err(map_err),
@@ -989,10 +961,6 @@ fn run_action(
             #[cfg(not(windows))]
             let current: Vec<String> = Vec::new();
             actions::system::quit_all_apps(&current).map_err(map_err)
-        }
-        "hide_other_apps" => {
-            eprintln!("[System] Hide other apps - not yet implemented");
-            Ok(())
         }
         "show_all_apps" => {
             eprintln!("[System] Show all apps");
@@ -1011,17 +979,6 @@ fn run_action(
                 "variable": variable,
             }))?;
             vars.insert(variable.to_string(), value);
-            Ok(())
-        }
-        "display_progress" => {
-            let title = get_str(params, "title", "Progress");
-            let progress = get_i64(params, "progress", 0);
-            let operation = get_str(params, "operation", "show");
-            events.emit("display_progress", serde_json::json!({
-                "title": title,
-                "progress": progress,
-                "operation": operation,
-            }));
             Ok(())
         }
         "custom_html_prompt" => {
@@ -1068,32 +1025,6 @@ fn run_action(
         "media_prev_track" => actions::media::media_prev_track().map_err(map_err),
         "media_stop" => actions::media::media_stop().map_err(map_err),
 
-        // ── B10: Browser Automation (stubs — needs CDP) ──
-        "new_browser_tab" | "next_browser_tab" | "prev_browser_tab" | "select_browser_tab" |
-        "set_browser_url" | "get_browser_field" | "set_browser_field" | "set_browser_checkbox" |
-        "submit_browser_form" | "click_browser_link" | "focus_browser_field" |
-        "wait_for_browser_load" | "execute_js_in_browser" => {
-            eprintln!("[Browser] Action '{}' - browser automation via CDP not yet implemented", action.action_type);
-            Ok(())
-        }
-
-        // ── B11: Image Manipulation (stubs — needs image crate) ──
-        "create_image" | "resize_image" | "resize_image_to_fit" | "crop_image" |
-        "rotate_image" | "flip_image" | "trim_image" | "composite_image" |
-        "draw_shape" | "resize_canvas" => {
-            eprintln!("[ImageManip] Action '{}' - requires image crate, not yet implemented", action.action_type);
-            Ok(())
-        }
-        "get_image_size" => {
-            let path = get_str(params, "imagePath", "");
-            let var_width = get_str(params, "widthVariable", "imageWidth");
-            let var_height = get_str(params, "heightVariable", "imageHeight");
-            eprintln!("[ImageManip] Get image size: {} - not yet implemented", path);
-            vars.insert(var_width.to_string(), "0".to_string());
-            vars.insert(var_height.to_string(), "0".to_string());
-            Ok(())
-        }
-
         // ── B13: Macro Management ──
         "trigger_macro_by_name" => {
             let name = get_str(params, "macroName", "");
@@ -1121,43 +1052,9 @@ fn run_action(
         }
 
         // ── B14: Misc ──
-        "type_modifiers" => {
-            let modifiers = get_str_array(params, "modifiers");
-            let duration = get_i64(params, "duration", 100) as u64;
-            eprintln!("[Misc] Type modifiers {:?} for {}ms", modifiers, duration);
-            // Hold modifier keys for duration then release
-            sleep_ms(duration)
-        }
-        "simulate_hardware_key" => {
-            let scan_code = get_i64(params, "scanCode", 0) as u16;
-            eprintln!("[Misc] Simulate hardware key scan code: {}", scan_code);
-            Ok(())
-        }
-        "highlight_location" => {
-            let x = get_i64(params, "x", 0);
-            let y = get_i64(params, "y", 0);
-            let duration = get_i64(params, "duration", 1000);
-            eprintln!("[Misc] Highlight at ({}, {}) for {}ms - visual only, handled by UI", x, y, duration);
-            events.emit("highlight_location", serde_json::json!({"x": x, "y": y, "duration": duration}));
-            Ok(())
-        }
-        "clear_typed_string_buffer" => {
-            eprintln!("[Misc] Clear typed string buffer");
-            events.emit("clear_typed_string_buffer", serde_json::json!({}));
-            Ok(())
-        }
         "debugger_breakpoint" => {
             eprintln!("[Misc] Debugger breakpoint - pausing execution");
             // In debug mode this would pause; in normal mode it's a no-op
-            Ok(())
-        }
-        "apply_style_to_clipboard" => {
-            eprintln!("[Misc] Apply style to clipboard - RTF manipulation not yet implemented");
-            Ok(())
-        }
-        "set_clipboard_to_file_ref" => {
-            let path = get_str(params, "path", "");
-            eprintln!("[Misc] Set clipboard to file reference: {}", path);
             Ok(())
         }
 

@@ -67,7 +67,7 @@ keyflow/
 
 ### 🟡 Nur Stub / unvollständig
 
-48 Actions bewirken nichts und melden trotzdem Erfolg. Die vollständige Liste steht in der Tabelle von Etappe 4 in [`RUN_REPORT.md`](RUN_REPORT.md), ein Test hält sie aktuell.
+43 Actions fehlen und melden das beim Ausführen als Fehler (`UNAVAILABLE` in `rust-engine/src/executor/mod.rs`), 5 weitere arbeiten nur zum Teil. Die vollständige Liste steht in der Tabelle von Etappe 4 in [`RUN_REPORT.md`](RUN_REPORT.md), ein Test hält sie aktuell.
 
 | Gruppe | Grund |
 |---|---|

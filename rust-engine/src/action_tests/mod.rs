@@ -4,9 +4,9 @@
 //! Takes over the desktop for about a minute, so it only runs on request:
 //! `cargo test -p keyflow-engine every_action -- --ignored --nocapture`
 //!
-//! The result is a table in `target/action-test.md`. An action that only
-//! pretends to work is listed as stub, and the test fails once such an action
-//! gets a real effect, so the list stays true.
+//! The result is a table in `target/action-test.md`. Actions that are missing
+//! or do only a part of their work are listed as stubs. The test fails once
+//! such an action changes, so the list stays true.
 
 mod cases;
 mod lab;

@@ -170,8 +170,17 @@ impl Lab {
 
     pub fn note(&mut self, kind: &str, note: &str) { self.record(kind, Status::Ok, note); }
 
-    /// The action is known to do nothing. The check looks for the effect it
-    /// should have, and has to fail.
+    /// The action does not exist yet and has to say so.
+    pub fn missing(&mut self, kind: &str, why: &str) {
+        match self.one(kind, json!({})) {
+            Err(e) if e.contains("not available yet") => self.record(kind, Status::Stub, format!("{why}, meldet einen Fehler")),
+            Err(e) => self.record(kind, Status::Failed, e),
+            Ok(_) => self.record(kind, Status::Failed, "reports success, needs a real test"),
+        }
+    }
+
+    /// The action does only a part of its work. The check looks for the rest
+    /// and has to fail.
     pub fn stub(&mut self, kind: &str, why: &str, check: impl FnOnce(&mut Lab) -> Check) {
         match check(self) {
             Err(_) => self.record(kind, Status::Stub, why),
