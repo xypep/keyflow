@@ -41,6 +41,8 @@ export async function runMacro(
   // Subscribe first, a short macro can end before the call returns
   const unsubscribe = engine.onEvent((event, raw) => {
     const data = (raw ?? {}) as Record<string, unknown>
+    // Other macros can run at the same time
+    if (data.macro_id !== macro.id) return
     const actionId = data.action_id as string
     if (event === 'action_started') {
       actionStart.set(actionId, Date.now())
@@ -52,12 +54,10 @@ export async function runMacro(
         status: event === 'action_error' ? 'error' : 'success',
         ...(event === 'action_error' ? { error: data.error as string } : {}),
       })
-    } else if (event === 'execution_complete' && data.macro_id === macro.id) {
+    } else if (event === 'execution_complete') {
       if (data.cancelled) finish({ status: 'cancelled' })
       else if (data.success) finish({ status: 'success' })
       else finish({ status: 'error', error: String(data.error ?? 'Unknown error') })
-    } else if (event === 'engine_exited') {
-      finish({ status: 'error', error: 'The engine has stopped' })
     }
     onEvent?.(event, data)
   })

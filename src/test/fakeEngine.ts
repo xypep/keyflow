@@ -17,7 +17,6 @@ export function installFakeEngine(
       handlers.add(handler)
       return () => { handlers.delete(handler) }
     },
-    getStatus: async () => ({ running: true }),
   }
   window.keyflow = { engine } as unknown as typeof window.keyflow
   return {

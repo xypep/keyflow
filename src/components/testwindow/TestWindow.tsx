@@ -73,8 +73,6 @@ export function TestWindow({ onClose }: TestWindowProps) {
           durationMs: d.duration_ms as number,
           error: d.error as string | undefined,
         })
-      } else if (event === 'engine_exited') {
-        finishTest(false, 0, 'The engine has stopped')
       } else if (event === 'test_finished') {
         finishTest(
           d.success as boolean,

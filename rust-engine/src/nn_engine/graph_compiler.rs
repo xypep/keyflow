@@ -12,7 +12,7 @@ use crate::nn_engine::optimizer::{OptimizerConfig, Optimizer};
 use crate::nn_engine::training::TrainingPipeline;
 use serde::{Deserialize, Serialize};
 
-/// The graph JSON sent from Electron
+/// The graph JSON sent from the user interface
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentGraph {
     pub nodes: Vec<GraphNode>,

@@ -1,0 +1,12 @@
+[workspace]
+members = ["rust-engine", "src-tauri"]
+resolver = "2"
+
+# Saves memory and disk space while building. Our own code keeps its debug info.
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

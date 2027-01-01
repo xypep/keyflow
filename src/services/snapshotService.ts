@@ -1,4 +1,5 @@
 import { Macro } from '../store/macroStore';
+import { readSnapshots, writeSnapshots } from './storage';
 
 const MAX_SNAPSHOTS = 50;
 
@@ -10,11 +11,21 @@ export interface Snapshot {
   data: Macro;
 }
 
-function getStorageKey(macroId: string): string {
-  return `keyflow_snapshots_${macroId}`;
+/** One change after the other, so that none overwrites another. */
+let queue: Promise<unknown> = Promise.resolve();
+function change(macroId: string, edit: (snapshots: Snapshot[]) => Snapshot[]): Promise<Snapshot[]> {
+  const result = queue.then(async () => {
+    const before = await getSnapshots(macroId);
+    const after = edit(before);
+    if (after !== before) writeSnapshots(macroId, after);
+    return after;
+  });
+  queue = result.catch(() => {});
+  return result;
 }
 
-export function saveSnapshot(macro: Macro, label?: string): Snapshot {
+/** Keep this state of the macro, unless the newest snapshot is the same. */
+export async function saveSnapshot(macro: Macro, label?: string): Promise<void> {
   const snapshot: Snapshot = {
     id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     macroId: macro.id,
@@ -22,37 +33,19 @@ export function saveSnapshot(macro: Macro, label?: string): Snapshot {
     label: label || new Date().toLocaleString(),
     data: JSON.parse(JSON.stringify(macro)),
   };
-
-  const snapshots = getSnapshots(macro.id);
-  snapshots.unshift(snapshot);
-
-  // Trim to max
-  if (snapshots.length > MAX_SNAPSHOTS) {
-    snapshots.length = MAX_SNAPSHOTS;
-  }
-
-  localStorage.setItem(getStorageKey(macro.id), JSON.stringify(snapshots));
-  return snapshot;
+  await change(macro.id, (snapshots) =>
+    JSON.stringify(snapshots[0]?.data) === JSON.stringify(snapshot.data)
+      ? snapshots
+      : [snapshot, ...snapshots].slice(0, MAX_SNAPSHOTS));
 }
 
-export function getSnapshots(macroId: string): Snapshot[] {
-  try {
-    const raw = localStorage.getItem(getStorageKey(macroId));
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+export function getSnapshots(macroId: string): Promise<Snapshot[]> {
+  return readSnapshots<Snapshot>(macroId);
 }
 
-export function getSnapshot(macroId: string, snapshotId: string): Snapshot | null {
-  const snapshots = getSnapshots(macroId);
-  return snapshots.find(s => s.id === snapshotId) || null;
-}
-
-export function deleteSnapshot(macroId: string, snapshotId: string): void {
-  const snapshots = getSnapshots(macroId).filter(s => s.id !== snapshotId);
-  localStorage.setItem(getStorageKey(macroId), JSON.stringify(snapshots));
+/** Returns the remaining snapshots. */
+export function deleteSnapshot(macroId: string, snapshotId: string): Promise<Snapshot[]> {
+  return change(macroId, (snapshots) => snapshots.filter((s) => s.id !== snapshotId));
 }
 
 export interface DiffEntry {

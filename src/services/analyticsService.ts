@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'keyflow_analytics';
+import { getDocument, setDocument } from './storage';
+
 const MAX_ENTRIES = 1000;
 
 export interface ExecutionLog {
@@ -32,12 +33,8 @@ export interface MacroStats {
 }
 
 function loadLogs(): ExecutionLog[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+  const logs = getDocument<ExecutionLog[]>('history');
+  return Array.isArray(logs) ? [...logs] : [];
 }
 
 function saveLogs(logs: ExecutionLog[]): void {
@@ -45,7 +42,7 @@ function saveLogs(logs: ExecutionLog[]): void {
   if (logs.length > MAX_ENTRIES) {
     logs = logs.slice(-MAX_ENTRIES);
   }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+  setDocument('history', logs);
 }
 
 export function logExecution(entry: Omit<ExecutionLog, 'id'>): ExecutionLog {
@@ -120,5 +117,5 @@ export function getExecutionsOverTime(days = 7): { date: string; count: number }
 }
 
 export function clearLogs(): void {
-  localStorage.removeItem(STORAGE_KEY);
+  setDocument('history', []);
 }

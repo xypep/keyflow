@@ -1,28 +1,14 @@
 //! Tests of the whole engine through its RPC interface.
 
 use super::*;
-use serde_json::Value;
 use std::sync::Condvar;
+use std::time::Instant;
 
 const WAIT: Duration = Duration::from_secs(20);
 
-/// Collects the lines the engine writes and lets tests wait for them.
+/// Collects the events of the engine and lets tests wait for them.
 #[derive(Clone, Default)]
 struct Output(Arc<(Mutex<Vec<Value>>, Condvar)>);
-
-impl Write for Output {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let mut events = self.0.0.lock().unwrap();
-        for line in std::str::from_utf8(buf).unwrap().lines() {
-            events.push(serde_json::from_str(line).unwrap());
-        }
-        self.0.1.notify_all();
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
 
 struct Test {
     engine: Engine,
@@ -32,15 +18,16 @@ struct Test {
 impl Test {
     fn new() -> Self {
         let output = Output::default();
-        Test { engine: Engine::new(Box::new(output.clone())), output }
+        let log = output.clone();
+        let events = Events::new(move |name, data| {
+            log.0.0.lock().unwrap().push(json!({ "event": name, "data": data }));
+            log.0.1.notify_all();
+        });
+        Test { engine: Engine::new(events), output }
     }
 
     fn call(&self, method: &str, params: Value) -> Result<Value, String> {
-        let response = serde_json::to_value(handle_request(method, Some(&params), 1, &self.engine)).unwrap();
-        match response.get("error").filter(|e| !e.is_null()) {
-            Some(e) => Err(e.to_string()),
-            None => Ok(response["result"].clone()),
-        }
+        self.engine.call(method, Some(&params))
     }
 
     fn start(&self, method: &str, id: &str, actions: Value) {

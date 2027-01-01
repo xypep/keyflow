@@ -129,7 +129,7 @@ export function Editor() {
   useEffect(() => {
     if (!selectedMacro) return
     const timeout = setTimeout(() => {
-      saveSnapshot(selectedMacro)
+      saveSnapshot(selectedMacro).catch((err) => console.error('[Snapshots] Saving failed:', err))
     }, 2000)
     return () => clearTimeout(timeout)
   }, [selectedMacro?.actions])

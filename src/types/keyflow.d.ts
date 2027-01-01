@@ -1,18 +1,22 @@
 export interface KeyFlowEngine {
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>
   onEvent: (callback: (event: string, data: unknown) => void) => () => void
-  getStatus: () => Promise<{ running: boolean }>
+}
+
+/** JSON files in the user's data folder */
+export interface KeyFlowStorage {
+  load: () => Promise<{ documents: Record<string, unknown>; errors: string[] }>
+  read: (name: string) => Promise<unknown>
+  write: (name: string, data: unknown) => Promise<void>
 }
 
 export interface KeyFlowApp {
-  getVersion: () => Promise<string>
-  onSaveBeforeQuit?: (callback: () => void) => () => void
-  readyToQuit?: () => void
-  setAutoLaunch?: (enabled: boolean) => void
-  openDevTools?: () => void
-  closeDevTools?: () => void
-  selectFolder?: () => Promise<string | null>
-  openExternal?: (url: string) => void
+  onSaveBeforeQuit: (callback: () => void) => () => void
+  readyToQuit: () => Promise<void>
+  /** Resolves to the state Windows really has afterwards */
+  setAutoLaunch: (enabled: boolean) => Promise<boolean>
+  getAutoLaunch: () => Promise<boolean>
+  openExternal: (url: string) => Promise<void>
 }
 
 export interface KeyFlowDialog {
@@ -35,6 +39,7 @@ export interface KeyFlowDialog {
 
 export interface KeyFlowAPI {
   engine: KeyFlowEngine
+  storage: KeyFlowStorage
   dialog: KeyFlowDialog
   app: KeyFlowApp
 }

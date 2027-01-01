@@ -1,15 +1,11 @@
 import { create } from 'zustand'
-
-const STORAGE_KEY = 'keyflow_settings'
+import { getDocument, setDocument } from '../services/storage'
 
 interface Settings {
   // General
   autoLaunch: boolean
   minimizeToTray: boolean
   closeToTray: boolean
-
-  // Storage
-  macroSavePath: string
 
   // Development
   devToolsOpen: boolean
@@ -27,24 +23,12 @@ const defaults: Settings = {
   autoLaunch: false,
   minimizeToTray: true,
   closeToTray: true,
-  macroSavePath: '',
   devToolsOpen: false,
   telegramBotToken: '',
 }
 
 function loadSettings(): Settings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      return { ...defaults, ...parsed }
-    }
-  } catch { /* ignore */ }
-  return { ...defaults }
-}
-
-function saveSettings(s: Settings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+  return { ...defaults, ...getDocument<Partial<Settings>>('settings') }
 }
 
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
@@ -57,27 +41,30 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       autoLaunch: state.autoLaunch,
       minimizeToTray: state.minimizeToTray,
       closeToTray: state.closeToTray,
-      macroSavePath: state.macroSavePath,
       devToolsOpen: state.devToolsOpen,
       telegramBotToken: state.telegramBotToken,
     }
-    saveSettings(toSave)
+    setDocument('settings', toSave)
 
-    // Side effects
-    if (key === 'autoLaunch' && window.keyflow?.app) {
-      window.keyflow.app.setAutoLaunch?.(value as boolean)
-    }
-    if (key === 'devToolsOpen' && window.keyflow?.app) {
-      if (value) {
-        window.keyflow.app.openDevTools?.()
-      } else {
-        window.keyflow.app.closeDevTools?.()
-      }
-    }
+    if (key === 'autoLaunch') applyAutoLaunch(value as boolean)
   },
 
   resetAll: () => {
     set(defaults)
-    saveSettings(defaults)
+    applyAutoLaunch(defaults.autoLaunch)
+    setDocument('settings', defaults)
   },
 }))
+
+/** Windows has the last word, the switch shows what it really does. */
+function applyAutoLaunch(enabled: boolean) {
+  const app = window.keyflow?.app
+  if (!app) return
+  app.setAutoLaunch(enabled)
+    .catch((err) => {
+      console.error('[Settings] Start with Windows could not be changed:', err)
+      return app.getAutoLaunch()
+    })
+    .then((autoLaunch) => useSettingsStore.setState({ autoLaunch }))
+    .catch((err) => console.error('[Settings] Start with Windows is unknown:', err))
+}

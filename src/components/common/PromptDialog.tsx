@@ -8,12 +8,13 @@ interface PromptRequest {
   message: string
   defaultValue?: string
   variable?: string
+  items?: unknown[]
 }
 
 /**
- * PromptDialog listens for prompt_request engine events (forwarded from Electron main)
- * and shows a modal input dialog. When the user submits or cancels, it calls
- * engine:call('prompt_response', ...) to unblock the Rust executor. Macros run at
+ * PromptDialog listens for prompt_request engine events and shows a modal
+ * dialog with an input field, or with one button per item. When the user submits or cancels, it calls
+ * engine.call('prompt_response', ...) to unblock the Rust executor. Macros run at
  * the same time, so further requests wait in a queue.
  */
 export function PromptDialog() {
@@ -32,8 +33,6 @@ export function PromptDialog() {
         // The macro was stopped
         const { prompt_id } = data as PromptRequest
         setRequests((all) => all.filter((r) => r.prompt_id !== prompt_id))
-      } else if (event === 'engine_exited') {
-        setRequests([])
       }
     })
 
@@ -57,6 +56,7 @@ export function PromptDialog() {
     window.keyflow?.engine.call('prompt_response', { prompt_id: request.prompt_id, value, cancelled })
     setRequests((all) => all.filter((r) => r !== request))
   }, [request])
+  const items = request?.type === 'list' ? (request.items ?? []).map(String) : null
   const submit = () => answer(value, false)
   const cancel = () => answer('', true)
 
@@ -74,6 +74,13 @@ export function PromptDialog() {
           <div style={messageStyle}>{request.message}</div>
         )}
 
+        {items ? (
+          <div style={listStyle} onKeyDown={(e) => { if (e.key === 'Escape') cancel() }}>
+            {items.map((item, i) => (
+              <button key={i} autoFocus={i === 0} onClick={() => answer(item, false)} style={itemStyle}>{item}</button>
+            ))}
+          </div>
+        ) : (
         <input
           ref={inputRef}
           value={value}
@@ -85,10 +92,11 @@ export function PromptDialog() {
           style={inputStyle}
           placeholder="Enter a value..."
         />
+        )}
 
         <div style={buttonRowStyle}>
           <button onClick={cancel} style={cancelButtonStyle}>Cancel</button>
-          <button onClick={submit} style={submitButtonStyle}>OK</button>
+          {!items && <button onClick={submit} style={submitButtonStyle}>OK</button>}
         </div>
       </div>
     </div>
@@ -156,6 +164,26 @@ const inputStyle: React.CSSProperties = {
   color: theme.textBright,
   fontSize: 13,
   outline: 'none',
+}
+
+const listStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  maxHeight: '50vh',
+  overflowY: 'auto',
+  padding: '12px 16px',
+}
+
+const itemStyle: React.CSSProperties = {
+  padding: '8px 10px',
+  textAlign: 'left',
+  background: theme.bgInput,
+  border: `1px solid ${theme.borderLight}`,
+  borderRadius: theme.radius,
+  color: theme.textBright,
+  fontSize: 13,
+  cursor: 'pointer',
 }
 
 const buttonRowStyle: React.CSSProperties = {

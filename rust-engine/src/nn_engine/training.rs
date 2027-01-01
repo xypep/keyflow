@@ -10,7 +10,7 @@ use crate::nn_engine::tensor::Tensor;
 use crate::nn_engine::graph_compiler::{ScreenConfig, OcrConfig, ManualInputConfig};
 use crate::nn_engine::{AgentState, AgentMetrics, emit_metrics, emit_status, emit_error};
 use ndarray::Array1;
-use std::io::Write;
+use crate::events::Events;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -103,9 +103,9 @@ impl TrainingPipeline {
 /// Run the agent training loop on a background thread
 pub fn run_agent_loop(
     agent_state: Arc<AgentState>,
-    mut writer: Box<dyn Write + Send>,
+    events: Events,
 ) {
-    emit_status(&mut *writer, "starting", "Agent loop starting");
+    emit_status(&events, "starting", "Agent loop starting");
 
     loop {
         if !agent_state.running.load(Ordering::Relaxed) {
@@ -122,7 +122,7 @@ pub fn run_agent_loop(
         let pipeline = match pipeline_guard.as_mut() {
             Some(p) => p,
             None => {
-                emit_error(&mut *writer, "No pipeline configured");
+                emit_error(&events, "No pipeline configured");
                 break;
             }
         };
@@ -130,7 +130,7 @@ pub fn run_agent_loop(
         // Check if this is offline training (ManualInput)
         if let Some(manual) = pipeline.manual_input.clone() {
             drop(pipeline_guard);
-            run_offline_training(&manual, &agent_state, &mut *writer);
+            run_offline_training(&manual, &agent_state, &events);
             break;
         }
 
@@ -147,7 +147,7 @@ pub fn run_agent_loop(
                 metrics.epsilon = pipeline.policy.current_epsilon as f64;
 
                 // Emit metrics every step
-                emit_metrics(&mut *writer, &metrics);
+                emit_metrics(&events, &metrics);
 
                 // Decay epsilon periodically
                 if metrics.step % 100 == 0 {
@@ -157,7 +157,7 @@ pub fn run_agent_loop(
             // Stopped in the middle of a step, the loop ends above
             Err(_) if cancel::is_cancelled() => {}
             Err(e) => {
-                emit_error(&mut *writer, &e);
+                emit_error(&events, &e);
                 // Don't break on transient errors (e.g. OCR failed once)
                 let _ = cancel::sleep(Duration::from_millis(500));
             }
@@ -171,7 +171,7 @@ pub fn run_agent_loop(
         let _ = cancel::sleep(Duration::from_millis(cooldown));
     }
 
-    emit_status(&mut *writer, "stopped", "Agent loop stopped");
+    emit_status(&events, "stopped", "Agent loop stopped");
 }
 
 /// Execute a single observe-act-reward-train step
@@ -241,17 +241,17 @@ fn run_single_step(pipeline: &mut TrainingPipeline) -> Result<(f32, f32, usize),
 fn run_offline_training(
     manual: &ManualInputConfig,
     agent_state: &Arc<AgentState>,
-    writer: &mut dyn Write,
+    events: &Events,
 ) {
     let samples = &manual.samples;
     let labels = &manual.labels;
 
     if samples.is_empty() || labels.is_empty() {
-        emit_error(writer, "ManualInput has no samples");
+        emit_error(events, "ManualInput has no samples");
         return;
     }
 
-    emit_status(writer, "training", "Offline training started");
+    emit_status(events, "training", "Offline training started");
 
     let mut epoch = 0u64;
     loop {
@@ -307,12 +307,12 @@ fn run_offline_training(
         metrics.reward = correct as f64 / samples.len() as f64; // accuracy as "reward"
         metrics.cumulative_reward = metrics.reward;
 
-        emit_metrics(writer, &metrics);
+        emit_metrics(events, &metrics);
         drop(metrics);
 
         // Small delay to not spam
         let _ = cancel::sleep(Duration::from_millis(10));
     }
 
-    emit_status(writer, "finished", &format!("Offline training completed after {} epochs", epoch));
+    emit_status(events, "finished", &format!("Offline training completed after {} epochs", epoch));
 }

@@ -27,8 +27,9 @@ describe('runMacro', () => {
     await new Promise((r) => setTimeout(r, 10))
     expect(done).toBe(false)
 
-    engine.emit('action_started', { action_id: 'a', action_type: 'pause' })
-    engine.emit('action_completed', { action_id: 'a', action_type: 'pause', success: true })
+    engine.emit('action_error', { macro_id: 'other', action_id: 'x', action_type: 'pause', error: 'not mine' })
+    engine.emit('action_started', { macro_id: 'm', action_id: 'a', action_type: 'pause' })
+    engine.emit('action_completed', { macro_id: 'm', action_id: 'a', action_type: 'pause', success: true })
     engine.emit('execution_complete', { macro_id: 'm', success: true })
     expect(await run).toEqual({ status: 'success' })
     expect(useMacroStore.getState().runningMacroIds).toEqual([])
@@ -57,13 +58,9 @@ describe('runMacro', () => {
     expect(getExecutionLogs()[0].status).toBe(status)
   })
 
-  it('ends when the engine refuses the macro or stops', async () => {
+  it('ends when the engine refuses the macro', async () => {
     installFakeEngine(() => { throw new Error('Macro is already running') })
     expect(await runMacro(macro, 'manual')).toEqual({ status: 'error', error: 'Macro is already running' })
-    const engine = installFakeEngine()
-    const run = runMacro(macro, 'manual')
-    engine.emit('engine_exited', { code: 1 })
-    expect((await run).status).toBe('error')
     expect(useMacroStore.getState().runningMacroIds).toEqual([])
   })
 

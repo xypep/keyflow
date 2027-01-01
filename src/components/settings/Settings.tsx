@@ -113,29 +113,9 @@ export function Settings() {
           <div style={{ flex: 1 }}>
             <div style={labelStyle}>Macro save location</div>
             <div style={descStyle}>
-              {store.macroSavePath || 'Default (app data directory)'}
+              %APPDATA%\KeyFlow
             </div>
           </div>
-          <button
-            onClick={async () => {
-              if (window.keyflow?.app?.selectFolder) {
-                const folder = await window.keyflow.app.selectFolder()
-                if (folder) store.setSetting('macroSavePath', folder)
-              }
-            }}
-            style={{
-              padding: '4px 12px',
-              fontSize: '12px',
-              background: theme.bgInput,
-              color: theme.text,
-              border: `1px solid ${theme.border}`,
-              borderRadius: theme.radius,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Browse...
-          </button>
         </div>
       </div>
 

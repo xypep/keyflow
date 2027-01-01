@@ -93,7 +93,7 @@ function ChatIdHelper() {
 
           <button
             onClick={() => {
-              if (window.keyflow?.app?.openExternal) {
+              if (window.keyflow) {
                 window.keyflow.app.openExternal(updatesUrl)
               } else {
                 window.open(updatesUrl, '_blank')

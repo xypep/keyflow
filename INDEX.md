@@ -7,8 +7,9 @@
 
 Windows-Automation-Tool im Stil von Keyboard Maestro / Power Automate:
 
-- **Frontend:** Electron 33 + React 19 + Vite 6 + Zustand + XYFlow (Node-Graph)
-- **Engine:** Rust-Sidecar `keyflow-engine` (Win32 via `winapi`), JSON-RPC über stdin/stdout
+- **App:** Tauri 2 (`src-tauri/`), nutzt das WebView2 von Windows
+- **Frontend:** React 19 + Vite 6 + Zustand + XYFlow (Node-Graph)
+- **Engine:** Rust-Bibliothek `keyflow-engine` (Win32 via `winapi`), direkt in die App eingebunden
 - **Extra:** Visueller Neural-Network-/RL-Agent-Editor (CPU, `ndarray`)
 - **Umfang:** ~31.000 Zeilen Code (≈ 19k TS/TSX, ≈ 12k Rust)
 
@@ -25,7 +26,7 @@ Windows-Automation-Tool im Stil von Keyboard Maestro / Power Automate:
 
 ```
 keyflow/
-├── electron/            Main-Process: Fenster, Tray, IPC-Bridge zur Rust-Engine, JS-Executor
+├── src-tauri/           App: Fenster, Tray, Commands, Ereignis-Warteschlange, Speicherung, Übernahme der Electron-Daten
 ├── src/                 React-Renderer
 │   ├── components/
 │   │   ├── actions/     Config-UIs je Action-Kategorie (18 Dateien)
@@ -60,7 +61,7 @@ keyflow/
 
 | Bereich | Details |
 |---|---|
-| Makro-Verwaltung | Gruppen, Makros, Editor, Persistenz via `localStorage` |
+| Makro-Verwaltung | Gruppen, Makros, Editor, Persistenz als JSON in `%APPDATA%\KeyFlow` |
 | Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Telegram, OCR, Image-Match |
 | Triggers (⚠️ nur Hotkey feuert, siehe [`REVIEW.md`](REVIEW.md) B1) | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String |
 | Tools | Debugger (Step/Continue), Test-Window, Recorder, Dashboard/Analytics, Snapshots/Diff |

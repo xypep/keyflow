@@ -9,12 +9,11 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::cancel;
-use crate::ipc::{RpcEvent, serialize_event};
+use crate::events::Events;
 use prompt_state::PromptState;
 use runner::RunOutcome;
 
@@ -108,7 +107,7 @@ impl Drop for TokenScope {
 
 /// Execute a full macro, emitting events for each action. The caller reports
 /// the outcome.
-pub fn execute_macro(macro_def: &MacroDefinition, stdout: &mut impl Write, prompt_state: &Arc<PromptState>) -> RunOutcome {
+pub fn execute_macro(macro_def: &MacroDefinition, events: &Events, prompt_state: &Arc<PromptState>) -> RunOutcome {
     eprintln!("[Executor] Running macro '{}' ({} actions)", macro_def.name, macro_def.actions.len());
     let _token = TokenScope::enter(macro_def);
 
@@ -117,7 +116,7 @@ pub fn execute_macro(macro_def: &MacroDefinition, stdout: &mut impl Write, promp
         vars.insert(v.name.clone(), v.value.clone());
     }
 
-    match execute_action_list(&macro_def.actions, &mut vars, stdout, prompt_state) {
+    match execute_action_list(&macro_def.actions, &mut vars, events, prompt_state) {
         // Break/Continue at top level is a no-op (not inside a loop)
         Ok(_) | Err(ExecError::Break) | Err(ExecError::Continue) => RunOutcome::Completed,
         Err(ExecError::Cancelled) => RunOutcome::Cancelled,
@@ -129,13 +128,13 @@ pub fn execute_macro(macro_def: &MacroDefinition, stdout: &mut impl Write, promp
 pub fn execute_action_list(
     actions: &[Action],
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     // Also ends loops with an empty body
     check_cancelled()?;
     for action in actions {
-        execute_action(action, vars, stdout, prompt_state)?;
+        execute_action(action, vars, events, prompt_state)?;
     }
     Ok(())
 }
@@ -144,26 +143,26 @@ pub fn execute_action_list(
 fn execute_action(
     action: &Action,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
-    emit_event(stdout, "action_started", serde_json::json!({
+    events.emit("action_started", serde_json::json!({
         "action_id": action.id,
         "action_type": action.action_type,
     }));
 
-    let result = dispatch_action(action, vars, stdout, prompt_state);
+    let result = dispatch_action(action, vars, events, prompt_state);
 
     match &result {
         Ok(_) => {
-            emit_event(stdout, "action_completed", serde_json::json!({
+            events.emit("action_completed", serde_json::json!({
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "success": true,
             }));
         }
         Err(ExecError::Cancelled) => {
-            emit_event(stdout, "action_completed", serde_json::json!({
+            events.emit("action_completed", serde_json::json!({
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "cancelled": true,
@@ -177,7 +176,7 @@ fn execute_action(
             return Err(ExecError::Continue);
         }
         Err(ExecError::ActionError(e)) => {
-            emit_event(stdout, "action_error", serde_json::json!({
+            events.emit("action_error", serde_json::json!({
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "error": e,
@@ -194,12 +193,12 @@ fn execute_action(
 pub fn dispatch_action(
     action: &Action,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     check_cancelled()?;
     let params = template::resolve_params(&action.action_type, &action.params, vars);
-    match run_action(action, &params, vars, stdout, prompt_state) {
+    match run_action(action, &params, vars, events, prompt_state) {
         // An action that was interrupted reports an error of its own
         Err(ExecError::ActionError(_)) if cancel::is_cancelled() => Err(ExecError::Cancelled),
         result => result,
@@ -217,19 +216,19 @@ pub(crate) fn sleep_ms(ms: u64) -> Result<(), ExecError> {
 
 /// Show a dialog in the user interface and wait for the answer
 fn ask(
-    stdout: &mut impl Write,
+    events: &Events,
     prompt_state: &Arc<PromptState>,
     mut request: Value,
 ) -> Result<String, ExecError> {
     let id = prompt_state.open();
     request["prompt_id"] = id.into();
-    emit_event(stdout, "prompt_request", request);
+    events.emit("prompt_request", request);
     match prompt_state.wait_for_response(id) {
         Some(answer) if !answer.cancelled => Ok(answer.value),
         Some(_) => Err(ExecError::Cancelled),
         None => {
             // The macro was stopped, close the dialog
-            emit_event(stdout, "prompt_closed", serde_json::json!({ "prompt_id": id }));
+            events.emit("prompt_closed", serde_json::json!({ "prompt_id": id }));
             Err(ExecError::Cancelled)
         }
     }
@@ -240,7 +239,7 @@ fn run_action(
     action: &Action,
     params: &Value,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     let map_err = |e: String| ExecError::ActionError(e);
@@ -313,9 +312,9 @@ fn run_action(
 
             eprintln!("[ControlFlow] If condition evaluated to: {}", result);
             if result {
-                execute_action_list(&action.then_actions, vars, stdout, prompt_state)?;
+                execute_action_list(&action.then_actions, vars, events, prompt_state)?;
             } else {
-                execute_action_list(&action.else_actions, vars, stdout, prompt_state)?;
+                execute_action_list(&action.else_actions, vars, events, prompt_state)?;
             }
             Ok(())
         }
@@ -329,7 +328,7 @@ fn run_action(
                 if !var_name.is_empty() {
                     vars.insert(var_name.to_string(), (i + 1).to_string());
                 }
-                match execute_action_list(&action.children, vars, stdout, prompt_state) {
+                match execute_action_list(&action.children, vars, events, prompt_state) {
                     Ok(_) => {},
                     Err(ExecError::Break) => break,
                     Err(ExecError::Continue) => continue,
@@ -350,7 +349,7 @@ fn run_action(
                 let result = actions::control_flow::evaluate_condition(&condition, vars)
                     .map_err(map_err)?;
                 if !result { break; }
-                match execute_action_list(&action.children, vars, stdout, prompt_state) {
+                match execute_action_list(&action.children, vars, events, prompt_state) {
                     Ok(_) => {},
                     Err(ExecError::Break) => break,
                     Err(ExecError::Continue) => { iter += 1; continue; },
@@ -370,7 +369,7 @@ fn run_action(
             let mut iter = 0;
 
             loop {
-                match execute_action_list(&action.children, vars, stdout, prompt_state) {
+                match execute_action_list(&action.children, vars, events, prompt_state) {
                     Ok(_) => {},
                     Err(ExecError::Break) => break,
                     Err(ExecError::Continue) => {
@@ -403,7 +402,7 @@ fn run_action(
             eprintln!("[ControlFlow] For each: {} items from '{}'", items.len(), source);
             for item in &items {
                 vars.insert(var_name.to_string(), item.clone());
-                match execute_action_list(&action.children, vars, stdout, prompt_state) {
+                match execute_action_list(&action.children, vars, events, prompt_state) {
                     Ok(_) => {},
                     Err(ExecError::Break) => break,
                     Err(ExecError::Continue) => continue,
@@ -415,7 +414,7 @@ fn run_action(
 
         "try_catch" => {
             eprintln!("[ControlFlow] Try/Catch block");
-            match execute_action_list(&action.children, vars, stdout, prompt_state) {
+            match execute_action_list(&action.children, vars, events, prompt_state) {
                 Ok(_) => Ok(()),
                 Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
                 Err(ExecError::Break) => Err(ExecError::Break),
@@ -424,7 +423,7 @@ fn run_action(
                     eprintln!("[ControlFlow] Caught error: {}", e);
                     // Set error variable for the catch block
                     vars.insert("__error".to_string(), e);
-                    execute_action_list(&action.else_actions, vars, stdout, prompt_state)?;
+                    execute_action_list(&action.else_actions, vars, events, prompt_state)?;
                     Ok(())
                 }
             }
@@ -452,7 +451,7 @@ fn run_action(
         "group" => {
             let name = get_str(params, "name", "Group");
             eprintln!("[Group] '{}'", name);
-            execute_action_list(&action.children, vars, stdout, prompt_state)
+            execute_action_list(&action.children, vars, events, prompt_state)
         }
 
         "switch_case" => {
@@ -474,7 +473,7 @@ fn run_action(
                 if case_value == var_val || (case_value.is_empty() && i == cases.len() - 1) {
                     // Execute the matching child group
                     if i < action.children.len() {
-                        execute_action(&action.children[i], vars, stdout, prompt_state)?;
+                        execute_action(&action.children[i], vars, events, prompt_state)?;
                     }
                     break;
                 }
@@ -668,8 +667,14 @@ fn run_action(
             Ok(())
         }
         "execute_javascript" => {
-            // JavaScript execution is handled on the Electron side via IPC
-            eprintln!("[Executor] execute_javascript is handled on the Electron side");
+            let script = get_str(params, "script", "");
+            let timeout = get_i64(params, "timeout", 10_000).max(1) as u64;
+            let variable = get_str(params, "variable", "jsResult");
+            let result = actions::javascript::execute_javascript(script, vars, Duration::from_millis(timeout))
+                .map_err(map_err)?;
+            if !variable.is_empty() {
+                vars.insert(variable.to_string(), result);
+            }
             Ok(())
         }
 
@@ -751,7 +756,7 @@ fn run_action(
             }
         }
 
-        // ── Prompt actions — emit IPC event, block until Electron responds ──
+        // ── Prompt actions — emit event, block until the user answers ──
         "prompt_for_input" => {
             let title = get_str(params, "title", "Input");
             let message = get_str(params, "message", "");
@@ -760,7 +765,7 @@ fn run_action(
 
             eprintln!("[Executor] Prompt for input: '{}' -> var '{}'", title, variable);
 
-            let value = ask(stdout, prompt_state, serde_json::json!({
+            let value = ask(events, prompt_state, serde_json::json!({
                 "type": "input",
                 "title": title,
                 "message": message,
@@ -778,7 +783,7 @@ fn run_action(
 
             eprintln!("[Executor] Prompt with list: '{}' -> var '{}'", title, variable);
 
-            let value = ask(stdout, prompt_state, serde_json::json!({
+            let value = ask(events, prompt_state, serde_json::json!({
                 "type": "list",
                 "title": title,
                 "message": message,
@@ -951,7 +956,7 @@ fn run_action(
         }
         "display_clipboard" => {
             let text = actions::clipboard::display_clipboard().map_err(map_err)?;
-            emit_event(stdout, "display_text", serde_json::json!({"text": text, "title": "Clipboard Contents"}));
+            events.emit("display_text", serde_json::json!({"text": text, "title": "Clipboard Contents"}));
             Ok(())
         }
         "set_clipboard_to_past" => {
@@ -1053,7 +1058,7 @@ fn run_action(
         "prompt_for_file" => {
             let title = get_str(params, "title", "Select File");
             let variable = get_str(params, "variable", "selectedFile");
-            let value = ask(stdout, prompt_state, serde_json::json!({
+            let value = ask(events, prompt_state, serde_json::json!({
                 "type": "file",
                 "title": title,
                 "variable": variable,
@@ -1065,7 +1070,7 @@ fn run_action(
             let title = get_str(params, "title", "Progress");
             let progress = get_i64(params, "progress", 0);
             let operation = get_str(params, "operation", "show");
-            emit_event(stdout, "display_progress", serde_json::json!({
+            events.emit("display_progress", serde_json::json!({
                 "title": title,
                 "progress": progress,
                 "operation": operation,
@@ -1075,7 +1080,7 @@ fn run_action(
         "custom_html_prompt" => {
             let html = get_str(params, "html", "");
             let variable = get_str(params, "variable", "htmlResult");
-            let value = ask(stdout, prompt_state, serde_json::json!({
+            let value = ask(events, prompt_state, serde_json::json!({
                 "type": "html",
                 "html": html,
                 "variable": variable,
@@ -1085,7 +1090,7 @@ fn run_action(
         }
         "prompt_for_screen_rectangle" => {
             let variable = get_str(params, "variable", "screenRect");
-            let value = ask(stdout, prompt_state, serde_json::json!({
+            let value = ask(events, prompt_state, serde_json::json!({
                 "type": "screen_rectangle",
                 "variable": variable,
             }))?;
@@ -1145,30 +1150,26 @@ fn run_action(
         // ── B13: Macro Management ──
         "trigger_macro_by_name" => {
             let name = get_str(params, "macroName", "");
-            eprintln!("[MacroMgmt] Trigger macro '{}' (fire-and-forget) - needs macro registry", name);
-            emit_event(stdout, "trigger_macro_request", serde_json::json!({"macroName": name}));
+            events.emit("trigger_macro_request", serde_json::json!({"macroName": name}));
             Ok(())
         }
         "cancel_specific_macro" => {
             let name = get_str(params, "macroName", "");
-            eprintln!("[MacroMgmt] Cancel macro '{}' - needs running macro registry", name);
-            emit_event(stdout, "cancel_macro_request", serde_json::json!({"macroName": name}));
+            events.emit("cancel_macro_request", serde_json::json!({"macroName": name}));
             Ok(())
         }
         "cancel_all_macros" => {
-            eprintln!("[MacroMgmt] Cancel all macros");
-            emit_event(stdout, "cancel_all_macros", serde_json::json!({}));
+            events.emit("cancel_all_macros", serde_json::json!({}));
             Err(ExecError::Cancelled)
         }
         "cancel_other_macros" => {
-            eprintln!("[MacroMgmt] Cancel other macros");
-            emit_event(stdout, "cancel_other_macros", serde_json::json!({}));
+            events.emit("cancel_other_macros", serde_json::json!({}));
             Ok(())
         }
         "enable_disable_macro" => {
             let name = get_str(params, "macroName", "");
             let enabled = get_bool(params, "enabled", true);
-            emit_event(stdout, "set_macro_enabled", serde_json::json!({"macroName": name, "enabled": enabled}));
+            events.emit("set_macro_enabled", serde_json::json!({"macroName": name, "enabled": enabled}));
             Ok(())
         }
 
@@ -1190,12 +1191,12 @@ fn run_action(
             let y = get_i64(params, "y", 0);
             let duration = get_i64(params, "duration", 1000);
             eprintln!("[Misc] Highlight at ({}, {}) for {}ms - visual only, handled by UI", x, y, duration);
-            emit_event(stdout, "highlight_location", serde_json::json!({"x": x, "y": y, "duration": duration}));
+            events.emit("highlight_location", serde_json::json!({"x": x, "y": y, "duration": duration}));
             Ok(())
         }
         "clear_typed_string_buffer" => {
             eprintln!("[Misc] Clear typed string buffer");
-            emit_event(stdout, "clear_typed_string_buffer", serde_json::json!({}));
+            events.emit("clear_typed_string_buffer", serde_json::json!({}));
             Ok(())
         }
         "debugger_breakpoint" => {
@@ -1222,12 +1223,12 @@ fn run_action(
                 obj.insert("bot_token".to_string(), serde_json::Value::String(token));
             }
             match action.action_type.as_str() {
-                "telegram_send_message"     => actions::telegram::telegram_send_message(&p, vars, stdout),
-                "telegram_read_messages"    => actions::telegram::telegram_read_messages(&p, vars, stdout),
-                "telegram_send_photo"       => actions::telegram::telegram_send_photo(&p, vars, stdout),
-                "telegram_send_file"        => actions::telegram::telegram_send_file(&p, vars, stdout),
-                "telegram_get_updates"      => actions::telegram::telegram_get_updates(&p, vars, stdout),
-                "telegram_reply_to_message" => actions::telegram::telegram_reply_to_message(&p, vars, stdout),
+                "telegram_send_message"     => actions::telegram::telegram_send_message(&p, vars, events),
+                "telegram_read_messages"    => actions::telegram::telegram_read_messages(&p, vars, events),
+                "telegram_send_photo"       => actions::telegram::telegram_send_photo(&p, vars, events),
+                "telegram_send_file"        => actions::telegram::telegram_send_file(&p, vars, events),
+                "telegram_get_updates"      => actions::telegram::telegram_get_updates(&p, vars, events),
+                "telegram_reply_to_message" => actions::telegram::telegram_reply_to_message(&p, vars, events),
                 _ => unreachable!(),
             }
         }
@@ -1292,15 +1293,4 @@ fn get_str_array(params: &Value, key: &str) -> Vec<String> {
             .filter_map(|v| v.as_str().map(String::from))
             .collect())
         .unwrap_or_default()
-}
-
-/// Emit an IPC event to Electron
-fn emit_event(stdout: &mut impl Write, event_name: &str, data: serde_json::Value) {
-    let event = RpcEvent {
-        event: event_name.to_string(),
-        data,
-    };
-    let json = serialize_event(&event);
-    let _ = stdout.write_all(json.as_bytes());
-    let _ = stdout.flush();
 }

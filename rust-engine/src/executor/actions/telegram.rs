@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::Write;
+use crate::events::Events;
 use std::process::Command;
 
 use crate::executor::{get_str, get_i64, ExecError};
@@ -69,7 +69,7 @@ fn run_ps(script: &str, token: &str) -> Result<String, ExecError> {
 pub fn telegram_send_message(
     params: &Value,
     vars: &mut MacroVariables,
-    _stdout: &mut impl Write,
+    _events: &Events,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
     let chat_id = get_str(params, "chatId", "").to_string();
@@ -125,7 +125,7 @@ try {{
 pub fn telegram_read_messages(
     params: &Value,
     vars: &mut MacroVariables,
-    _stdout: &mut impl Write,
+    _events: &Events,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
     let chat_id = get_str(params, "chatId", "").to_string();
@@ -172,7 +172,7 @@ try {{
 pub fn telegram_send_photo(
     params: &Value,
     vars: &mut MacroVariables,
-    _stdout: &mut impl Write,
+    _events: &Events,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
     let chat_id = get_str(params, "chatId", "").to_string();
@@ -222,7 +222,7 @@ try {{
 pub fn telegram_send_file(
     params: &Value,
     vars: &mut MacroVariables,
-    _stdout: &mut impl Write,
+    _events: &Events,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
     let chat_id = get_str(params, "chatId", "").to_string();
@@ -272,7 +272,7 @@ try {{
 pub fn telegram_get_updates(
     params: &Value,
     vars: &mut MacroVariables,
-    _stdout: &mut impl Write,
+    _events: &Events,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
     let limit = get_i64(params, "limit", 10).min(100).max(1);
@@ -304,7 +304,7 @@ try {{
 pub fn telegram_reply_to_message(
     params: &Value,
     vars: &mut MacroVariables,
-    _stdout: &mut impl Write,
+    _events: &Events,
 ) -> Result<(), ExecError> {
     let token = get_token(params)?;
     let chat_id = get_str(params, "chatId", "").to_string();

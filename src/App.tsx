@@ -8,7 +8,10 @@ import { Settings } from './components/settings/Settings'
 import { PromptDialog } from './components/common/PromptDialog'
 import { theme } from './styles/theme'
 import { startTriggerSync, setupTriggerListener } from './services/triggerSync'
+import { setupMacroManagement } from './services/macroManagement'
+import { saveUnsaved } from './services/storage'
 import { useMacroStore, persistMacroState } from './store/macroStore'
+import { StorageNotice } from './components/common/StorageNotice'
 
 function useResizer(initialWidth: number, min: number, max: number, side: 'left' | 'right') {
   const [width, setWidth] = useState(initialWidth)
@@ -59,37 +62,30 @@ function App() {
 
   useEffect(() => {
     if (window.keyflow) {
-      let unmounted = false
-      let stopSync: (() => void) | undefined
-      window.keyflow.engine.getStatus().then((s) => {
-        if (unmounted) return
-        setEngineConnected(s.running)
-        if (!s.running) return
-        stopSync = startTriggerSync()
-        window.keyflow.engine.call('emergency_key')
-          .then((r) => setEmergencyKey((r as { hotkey: string }).hotkey))
-          .catch((err) => console.error('[App] No emergency key:', err))
-      })
+      const stopSync = startTriggerSync()
+      window.keyflow.engine.call('emergency_key')
+        .then((r) => {
+          setEngineConnected(true)
+          setEmergencyKey((r as { hotkey: string }).hotkey)
+        })
+        .catch((err) => console.error('[App] The engine does not answer:', err))
 
       // Listen for trigger_fired events and auto-execute macros
       const unsubscribe = setupTriggerListener()
-      const unsubExit = window.keyflow.engine.onEvent((event) => {
-        if (event === 'engine_exited') setEngineConnected(false)
-      })
+      const unsubManagement = setupMacroManagement()
 
-      // Listen for save-before-quit signal from main process
-      const unsubSave = window.keyflow.app.onSaveBeforeQuit?.(() => {
-        console.log('[App] Saving macros before quit...')
+      // Quit in the tray menu
+      const unsubSave = window.keyflow.app.onSaveBeforeQuit(async () => {
         persistMacroState()
-        window.keyflow.app.readyToQuit?.()
+        await saveUnsaved()
+        await window.keyflow.app.readyToQuit()
       })
 
       return () => {
-        unmounted = true
-        stopSync?.()
+        stopSync()
         unsubscribe()
-        unsubExit()
-        unsubSave?.()
+        unsubManagement()
+        unsubSave()
       }
     }
   }, [])
@@ -128,6 +124,7 @@ function App() {
         background: theme.bg,
         minWidth: 0,
       }}>
+        <StorageNotice />
         {view === 'settings' ? <Settings /> : view === 'dashboard' ? <Dashboard onNavigateToMacro={(macroId) => {
           useMacroStore.getState().selectMacro(macroId)
           setView('editor')

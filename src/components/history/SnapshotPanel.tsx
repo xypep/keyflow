@@ -13,9 +13,14 @@ export const SnapshotPanel: React.FC = () => {
 
   useEffect(() => {
     if (selectedMacro) {
-      setSnapshots(getSnapshots(selectedMacro.id));
+      let current = true;
+      setSnapshots([]);
       setSelectedSnap(null);
       setDiff(null);
+      getSnapshots(selectedMacro.id)
+        .then((all) => { if (current) setSnapshots(all); })
+        .catch((err) => console.error('[Snapshots] Loading failed:', err));
+      return () => { current = false; };
     }
   }, [selectedMacro?.id]);
 
@@ -33,8 +38,9 @@ export const SnapshotPanel: React.FC = () => {
   };
 
   const handleDelete = (snap: Snapshot) => {
-    deleteSnapshot(selectedMacro.id, snap.id);
-    setSnapshots(getSnapshots(selectedMacro.id));
+    deleteSnapshot(selectedMacro.id, snap.id)
+      .then(setSnapshots)
+      .catch((err) => console.error('[Snapshots] Deleting failed:', err));
     if (selectedSnap === snap.id) {
       setSelectedSnap(null);
       setDiff(null);

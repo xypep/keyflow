@@ -1,10 +1,9 @@
 use std::collections::HashMap;
-use std::io::Write;
 use std::sync::{Arc, Mutex, Condvar};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::json;
-use crate::ipc::{RpcEvent, serialize_event};
+use crate::events::Events;
 use super::{Action, MacroDefinition, ExecError, dispatch_action};
 use super::prompt_state::PromptState;
 use super::runner::RunOutcome;
@@ -12,7 +11,7 @@ use super::{template, TokenScope};
 use crate::cancel;
 use std::time::Duration;
 
-/// Debug commands from Electron
+/// Debug commands from the user interface
 #[derive(Debug, Clone, PartialEq)]
 pub enum DebugCommand {
     StepOver,
@@ -68,7 +67,7 @@ impl DebugState {
 /// Execute a macro in debug mode (step-by-step)
 pub fn debug_execute_macro(
     macro_def: &MacroDefinition,
-    stdout: &mut impl Write,
+    events: &Events,
     debug_state: &Arc<DebugState>,
     prompt_state: &Arc<PromptState>,
 ) -> RunOutcome {
@@ -81,16 +80,16 @@ pub fn debug_execute_macro(
     }
 
     // Emit initial debug state
-    emit_event(stdout, "debug_started", json!({
+    events.emit("debug_started", json!({
         "macro_id": macro_def.id,
         "total_actions": macro_def.actions.len(),
     }));
 
     let mut continuing = false;
 
-    match debug_action_list(&macro_def.actions, &mut vars, stdout, debug_state, &mut continuing, prompt_state) {
+    match debug_action_list(&macro_def.actions, &mut vars, events, debug_state, &mut continuing, prompt_state) {
         Ok(_) => {
-            emit_event(stdout, "debug_finished", json!({
+            events.emit("debug_finished", json!({
                 "macro_id": macro_def.id,
                 "success": true,
                 "variables": vars_to_json(&vars),
@@ -98,7 +97,7 @@ pub fn debug_execute_macro(
             RunOutcome::Completed
         }
         Err(ExecError::Cancelled) => {
-            emit_event(stdout, "debug_finished", json!({
+            events.emit("debug_finished", json!({
                 "macro_id": macro_def.id,
                 "success": true,
                 "cancelled": true,
@@ -107,7 +106,7 @@ pub fn debug_execute_macro(
             RunOutcome::Cancelled
         }
         Err(ExecError::Break) | Err(ExecError::Continue) => {
-            emit_event(stdout, "debug_finished", json!({
+            events.emit("debug_finished", json!({
                 "macro_id": macro_def.id,
                 "success": false,
                 "error": "Break/Continue used outside of loop",
@@ -116,7 +115,7 @@ pub fn debug_execute_macro(
             RunOutcome::Failed("Break/Continue used outside of loop".to_string())
         }
         Err(ExecError::ActionError(e)) => {
-            emit_event(stdout, "debug_finished", json!({
+            events.emit("debug_finished", json!({
                 "macro_id": macro_def.id,
                 "success": false,
                 "error": e,
@@ -131,14 +130,14 @@ pub fn debug_execute_macro(
 fn debug_action_list(
     actions: &[Action],
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     debug_state: &Arc<DebugState>,
     continuing: &mut bool,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     super::check_cancelled()?;
     for (index, action) in actions.iter().enumerate() {
-        debug_action(action, index, vars, stdout, debug_state, continuing, prompt_state)?;
+        debug_action(action, index, vars, events, debug_state, continuing, prompt_state)?;
     }
     Ok(())
 }
@@ -148,13 +147,13 @@ fn debug_action(
     action: &Action,
     index: usize,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     debug_state: &Arc<DebugState>,
     continuing: &mut bool,
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     // Emit pause event — show which action is about to execute
-    emit_event(stdout, "debug_paused", json!({
+    events.emit("debug_paused", json!({
         "action_id": action.id,
         "action_type": action.action_type,
         "action_index": index,
@@ -176,7 +175,7 @@ fn debug_action(
     }
 
     // Execute the action
-    emit_event(stdout, "debug_action_executing", json!({
+    events.emit("debug_action_executing", json!({
         "action_id": action.id,
         "action_type": action.action_type,
     }));
@@ -187,10 +186,10 @@ fn debug_action(
     let result = match action.action_type.as_str() {
         "if_then_else" | "repeat" | "while_loop" | "until_loop" | "for_each"
         | "try_catch" | "group" | "switch_case" => {
-            debug_control_flow(action, vars, stdout, debug_state, continuing, prompt_state)
+            debug_control_flow(action, vars, events, debug_state, continuing, prompt_state)
         }
         _ => {
-            dispatch_action(action, vars, stdout, prompt_state)
+            dispatch_action(action, vars, events, prompt_state)
         }
     };
 
@@ -198,7 +197,7 @@ fn debug_action(
 
     match &result {
         Ok(_) => {
-            emit_event(stdout, "debug_action_completed", json!({
+            events.emit("debug_action_completed", json!({
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "duration_ms": elapsed_ms,
@@ -206,13 +205,13 @@ fn debug_action(
             }));
         }
         Err(ExecError::Cancelled) => {
-            emit_event(stdout, "debug_action_completed", json!({
+            events.emit("debug_action_completed", json!({
                 "action_id": action.id,
                 "cancelled": true,
             }));
         }
         Err(ExecError::ActionError(e)) => {
-            emit_event(stdout, "debug_action_error", json!({
+            events.emit("debug_action_error", json!({
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "error": e,
@@ -232,7 +231,7 @@ fn debug_action(
 fn debug_control_flow(
     action: &Action,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     debug_state: &Arc<DebugState>,
     continuing: &mut bool,
     prompt_state: &Arc<PromptState>,
@@ -248,9 +247,9 @@ fn debug_control_flow(
             let result = super::actions::control_flow::evaluate_condition(&condition, vars)
                 .map_err(map_err)?;
             if result {
-                debug_action_list(&action.then_actions, vars, stdout, debug_state, continuing, prompt_state)?;
+                debug_action_list(&action.then_actions, vars, events, debug_state, continuing, prompt_state)?;
             } else {
-                debug_action_list(&action.else_actions, vars, stdout, debug_state, continuing, prompt_state)?;
+                debug_action_list(&action.else_actions, vars, events, debug_state, continuing, prompt_state)?;
             }
             Ok(())
         }
@@ -261,7 +260,7 @@ fn debug_control_flow(
                 if !var_name.is_empty() {
                     vars.insert(var_name.to_string(), (i + 1).to_string());
                 }
-                debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)?;
+                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
             }
             Ok(())
         }
@@ -275,7 +274,7 @@ fn debug_control_flow(
                 let result = super::actions::control_flow::evaluate_condition(&condition, vars)
                     .map_err(map_err)?;
                 if !result { break; }
-                debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)?;
+                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
                 iter += 1;
             }
             Ok(())
@@ -287,7 +286,7 @@ fn debug_control_flow(
             let max_iter = super::get_i64(params, "maxIterations", 100).max(0) as u64;
             let mut iter = 0;
             loop {
-                debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)?;
+                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
                 iter += 1;
                 let result = super::actions::control_flow::evaluate_condition(&condition, vars)
                     .map_err(map_err)?;
@@ -303,25 +302,25 @@ fn debug_control_flow(
                 .map_err(map_err)?;
             for item in &items {
                 vars.insert(var_name.to_string(), item.clone());
-                debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)?;
+                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
             }
             Ok(())
         }
         "try_catch" => {
-            match debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state) {
+            match debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state) {
                 Ok(_) => Ok(()),
                 Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
                 Err(ExecError::Break) => Err(ExecError::Break),
                 Err(ExecError::Continue) => Err(ExecError::Continue),
                 Err(ExecError::ActionError(e)) => {
                     vars.insert("__error".to_string(), e);
-                    debug_action_list(&action.else_actions, vars, stdout, debug_state, continuing, prompt_state)?;
+                    debug_action_list(&action.else_actions, vars, events, debug_state, continuing, prompt_state)?;
                     Ok(())
                 }
             }
         }
         "group" => {
-            debug_action_list(&action.children, vars, stdout, debug_state, continuing, prompt_state)
+            debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)
         }
         "switch_case" => {
             let var_name = super::get_str(params, "variable", "");
@@ -334,14 +333,14 @@ fn debug_control_flow(
                 let case_value = case.get("value").and_then(|v| v.as_str()).unwrap_or("");
                 if case_value == var_val || (case_value.is_empty() && i == cases.len() - 1) {
                     if i < action.children.len() {
-                        debug_action(&action.children[i], i, vars, stdout, debug_state, continuing, prompt_state)?;
+                        debug_action(&action.children[i], i, vars, events, debug_state, continuing, prompt_state)?;
                     }
                     break;
                 }
             }
             Ok(())
         }
-        _ => dispatch_action(action, vars, stdout, prompt_state),
+        _ => dispatch_action(action, vars, events, prompt_state),
     }
 }
 
@@ -350,14 +349,4 @@ fn vars_to_json(vars: &HashMap<String, String>) -> serde_json::Value {
         .map(|(k, v)| (k.clone(), json!(v)))
         .collect();
     serde_json::Value::Object(map)
-}
-
-fn emit_event(stdout: &mut impl Write, event_name: &str, data: serde_json::Value) {
-    let event = RpcEvent {
-        event: event_name.to_string(),
-        data,
-    };
-    let json = serialize_event(&event);
-    let _ = stdout.write_all(json.as_bytes());
-    let _ = stdout.flush();
 }

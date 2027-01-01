@@ -8,10 +8,10 @@
 use super::prompt_state::PromptState;
 use super::runner::RunOutcome;
 use super::template::resolve_params;
-use super::{Action, MacroDefinition, ExecError, TokenScope, emit_event};
+use super::{Action, MacroDefinition, ExecError, TokenScope};
+use crate::events::Events;
 use super::{get_str, get_i64, get_str_array};
 use std::collections::HashMap;
-use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;
 use serde_json::json;
@@ -25,7 +25,7 @@ pub enum TestMode {
 /// Execute a macro in test mode, emitting detailed events for each action.
 pub fn test_execute_macro(
     macro_def: &MacroDefinition,
-    stdout: &mut impl Write,
+    events: &Events,
     mode: &TestMode,
     prompt_state: &Arc<PromptState>,
 ) -> RunOutcome {
@@ -43,7 +43,7 @@ pub fn test_execute_macro(
         vars.insert(v.name.clone(), v.value.clone());
     }
 
-    emit_event(stdout, "test_started", json!({
+    events.emit("test_started", json!({
         "macro_id": macro_def.id,
         "macro_name": macro_def.name,
         "mode": mode_str,
@@ -56,7 +56,7 @@ pub fn test_execute_macro(
     let result = test_execute_action_list(
         &macro_def.actions,
         &mut vars,
-        stdout,
+        events,
         mode,
         &start,
         &mut action_index,
@@ -67,7 +67,7 @@ pub fn test_execute_macro(
 
     match result {
         Ok(_) => {
-            emit_event(stdout, "test_finished", json!({
+            events.emit("test_finished", json!({
                 "macro_id": macro_def.id,
                 "success": true,
                 "total_ms": elapsed,
@@ -76,7 +76,7 @@ pub fn test_execute_macro(
             RunOutcome::Completed
         }
         Err(ExecError::Cancelled) => {
-            emit_event(stdout, "test_finished", json!({
+            events.emit("test_finished", json!({
                 "macro_id": macro_def.id,
                 "success": true,
                 "cancelled": true,
@@ -85,7 +85,7 @@ pub fn test_execute_macro(
             RunOutcome::Cancelled
         }
         Err(ExecError::Break) | Err(ExecError::Continue) => {
-            emit_event(stdout, "test_finished", json!({
+            events.emit("test_finished", json!({
                 "macro_id": macro_def.id,
                 "success": false,
                 "error": "Break/Continue used outside of loop",
@@ -94,7 +94,7 @@ pub fn test_execute_macro(
             RunOutcome::Failed("Break/Continue used outside of loop".to_string())
         }
         Err(ExecError::ActionError(e)) => {
-            emit_event(stdout, "test_finished", json!({
+            events.emit("test_finished", json!({
                 "macro_id": macro_def.id,
                 "success": false,
                 "error": e,
@@ -108,7 +108,7 @@ pub fn test_execute_macro(
 fn test_execute_action_list(
     actions: &[Action],
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     mode: &TestMode,
     start: &Instant,
     index: &mut usize,
@@ -116,7 +116,7 @@ fn test_execute_action_list(
 ) -> Result<(), ExecError> {
     super::check_cancelled()?;
     for action in actions {
-        test_execute_action(action, vars, stdout, mode, start, index, prompt_state)?;
+        test_execute_action(action, vars, events, mode, start, index, prompt_state)?;
     }
     Ok(())
 }
@@ -124,7 +124,7 @@ fn test_execute_action_list(
 fn test_execute_action(
     action: &Action,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     mode: &TestMode,
     start: &Instant,
     index: &mut usize,
@@ -138,7 +138,7 @@ fn test_execute_action(
     let description = describe_action(&action.action_type, &resolve_params(&action.action_type, &action.params, vars));
 
     // Emit the "about to execute" event
-    emit_event(stdout, "test_action", json!({
+    events.emit("test_action", json!({
         "index": *index,
         "action_id": action.id,
         "action_type": action.action_type,
@@ -150,11 +150,11 @@ fn test_execute_action(
     let result = match mode {
         TestMode::Sandbox => {
             // In sandbox mode, simulate control flow but don't execute real actions
-            sandbox_dispatch(action, vars, stdout, mode, start, index, prompt_state)
+            sandbox_dispatch(action, vars, events, mode, start, index, prompt_state)
         }
         TestMode::Live => {
             // In live mode, execute for real
-            super::dispatch_action(action, vars, stdout, prompt_state)
+            super::dispatch_action(action, vars, events, prompt_state)
         }
     };
 
@@ -162,7 +162,7 @@ fn test_execute_action(
 
     match &result {
         Ok(_) => {
-            emit_event(stdout, "test_action_result", json!({
+            events.emit("test_action_result", json!({
                 "index": *index,
                 "action_id": action.id,
                 "action_type": action.action_type,
@@ -172,7 +172,7 @@ fn test_execute_action(
             }));
         }
         Err(ExecError::Cancelled) => {
-            emit_event(stdout, "test_action_result", json!({
+            events.emit("test_action_result", json!({
                 "index": *index,
                 "action_id": action.id,
                 "status": "cancelled",
@@ -180,7 +180,7 @@ fn test_execute_action(
             }));
         }
         Err(ExecError::ActionError(e)) => {
-            emit_event(stdout, "test_action_result", json!({
+            events.emit("test_action_result", json!({
                 "index": *index,
                 "action_id": action.id,
                 "action_type": action.action_type,
@@ -202,7 +202,7 @@ fn test_execute_action(
 fn sandbox_dispatch(
     action: &Action,
     vars: &mut HashMap<String, String>,
-    stdout: &mut impl Write,
+    events: &Events,
     mode: &TestMode,
     start: &Instant,
     index: &mut usize,
@@ -220,9 +220,9 @@ fn sandbox_dispatch(
             let result = super::actions::control_flow::evaluate_condition(&condition, vars)
                 .map_err(map_err)?;
             if result {
-                test_execute_action_list(&action.then_actions, vars, stdout, mode, start, index, prompt_state)?;
+                test_execute_action_list(&action.then_actions, vars, events, mode, start, index, prompt_state)?;
             } else {
-                test_execute_action_list(&action.else_actions, vars, stdout, mode, start, index, prompt_state)?;
+                test_execute_action_list(&action.else_actions, vars, events, mode, start, index, prompt_state)?;
             }
             Ok(())
         }
@@ -233,22 +233,22 @@ fn sandbox_dispatch(
                 if !var_name.is_empty() {
                     vars.insert(var_name.to_string(), (i + 1).to_string());
                 }
-                test_execute_action_list(&action.children, vars, stdout, mode, start, index, prompt_state)?;
+                test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state)?;
             }
             Ok(())
         }
         "group" => {
-            test_execute_action_list(&action.children, vars, stdout, mode, start, index, prompt_state)
+            test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state)
         }
         "try_catch" => {
-            match test_execute_action_list(&action.children, vars, stdout, mode, start, index, prompt_state) {
+            match test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state) {
                 Ok(_) => Ok(()),
                 Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
                 Err(ExecError::Break) => Err(ExecError::Break),
                 Err(ExecError::Continue) => Err(ExecError::Continue),
                 Err(ExecError::ActionError(e)) => {
                     vars.insert("__error".to_string(), e);
-                    test_execute_action_list(&action.else_actions, vars, stdout, mode, start, index, prompt_state)?;
+                    test_execute_action_list(&action.else_actions, vars, events, mode, start, index, prompt_state)?;
                     Ok(())
                 }
             }

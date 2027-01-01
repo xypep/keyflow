@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { getDocument, setDocument } from '../services/storage'
 
 export interface MacroAction {
   id: string
@@ -218,34 +219,20 @@ function updateActionInTree(actions: MacroAction[], actionId: string, params: Re
 }
 
 // ── Persistence helpers ──
-const STORAGE_KEY_MACROS = 'keyflow_macros'
-const STORAGE_KEY_GROUPS = 'keyflow_groups'
-
-function loadPersistedState(): { macros: Macro[]; groups: MacroGroup[] } | null {
-  try {
-    const rawMacros = localStorage.getItem(STORAGE_KEY_MACROS)
-    const rawGroups = localStorage.getItem(STORAGE_KEY_GROUPS)
-    if (rawMacros && rawGroups) {
-      return { macros: JSON.parse(rawMacros), groups: JSON.parse(rawGroups) }
-    }
-  } catch (e) {
-    console.error('[MacroStore] Failed to load persisted state:', e)
-  }
-  return null
+interface SavedMacros {
+  macros: Macro[]
+  groups: MacroGroup[]
 }
 
-/** Save current macros + groups to localStorage */
+/** Save current macros + groups now */
 export function persistMacroState() {
-  try {
-    const state = useMacroStore.getState()
-    localStorage.setItem(STORAGE_KEY_MACROS, JSON.stringify(state.macros))
-    localStorage.setItem(STORAGE_KEY_GROUPS, JSON.stringify(state.groups))
-  } catch (e) {
-    console.error('[MacroStore] Failed to persist state:', e)
-  }
+  if (_saveTimer) clearTimeout(_saveTimer)
+  _saveTimer = null
+  const { macros, groups } = useMacroStore.getState()
+  setDocument('macros', { macros, groups } satisfies SavedMacros)
 }
 
-// Auto-save: debounce writes so we don't thrash localStorage on every keystroke
+// Auto-save: wait for a pause, not on every keystroke
 let _saveTimer: ReturnType<typeof setTimeout> | null = null
 function debouncedPersist() {
   if (_saveTimer) clearTimeout(_saveTimer)
@@ -253,7 +240,7 @@ function debouncedPersist() {
 }
 
 // Load persisted data if available
-const _persisted = loadPersistedState()
+const _persisted = getDocument<SavedMacros>('macros')
 
 export const useMacroStore = create<MacroStore>((set, get) => ({
   groups: _persisted?.groups ?? [

@@ -1,7 +1,7 @@
 node_modules/
 dist/
-dist-electron/
-rust-engine/target/
+target/
+src-tauri/gen/
 *.exe
 .env
 .DS_Store

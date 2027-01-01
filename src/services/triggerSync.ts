@@ -23,7 +23,7 @@ const REQUIRED_CONFIG: Partial<Record<MacroTrigger['type'], string | null>> = {
   clipboard_changed: null,
 }
 
-function isMacroActive(macro: Macro, groups: MacroGroup[]): boolean {
+export function isMacroActive(macro: Macro, groups: MacroGroup[]): boolean {
   return macro.enabled && groups.find((g) => g.id === macro.groupId)?.enabled !== false
 }
 
@@ -127,7 +127,7 @@ export function startTriggerSync(): () => void {
   }
 }
 
-/** Electron and the engine put their own prefixes in front of the reason. */
+/** The engine puts its own prefix in front of the reason. */
 function cleanError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err)
   return message.replace(/^.*Failed to register trigger: /, '')

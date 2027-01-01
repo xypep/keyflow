@@ -1,0 +1,20 @@
+[package]
+name = "keyflow"
+version = "0.1.0"
+edition = "2021"
+description = "KeyFlow - Windows Automation Tool"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+keyflow-engine = { path = "../rust-engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+# Reads the data of the Electron version
+rusty-leveldb = "4"

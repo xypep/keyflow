@@ -2,11 +2,7 @@
 name = "keyflow-engine"
 version = "0.1.0"
 edition = "2021"
-description = "KeyFlow automation engine - Windows sidecar"
-
-[[bin]]
-name = "keyflow-engine"
-path = "src/main.rs"
+description = "KeyFlow automation engine"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -17,6 +13,8 @@ lz4_flex = "0.11"
 sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
+# Needs a C compiler for the target, so the Linux check goes without it
+rquickjs = "0.15"
 winapi = { version = "0.3", features = [
     "winuser",
     "winbase",
@@ -44,7 +42,3 @@ winapi = { version = "0.3", features = [
     "winnls",
 ] }
 
-[profile.release]
-opt-level = 3
-lto = true
-strip = true

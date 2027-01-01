@@ -3,7 +3,7 @@ pub mod mouse_hook;
 pub mod action_builder;
 
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
-use std::io::Write;
+use crate::events::Events;
 use std::time::Instant;
 use serde_json::json;
 use action_builder::RawEvent;
@@ -59,7 +59,7 @@ impl RecorderState {
 /// Returns immediately; recording happens on background threads with hooks.
 pub fn start_recording(
     state: &Arc<RecorderState>,
-    stdout: &mut impl Write,
+    events: &Events,
 ) -> Result<(), String> {
     if state.is_recording() {
         return Err("Already recording".to_string());
@@ -80,9 +80,7 @@ pub fn start_recording(
     });
 
     // Emit recording started event
-    let event = json!({ "event": "recording_started", "data": {} });
-    let _ = writeln!(stdout, "{}", event);
-    let _ = stdout.flush();
+    events.emit("recording_started", json!({}));
 
     Ok(())
 }
@@ -90,7 +88,7 @@ pub fn start_recording(
 /// Stop recording and convert raw events to macro actions.
 pub fn stop_recording(
     state: &Arc<RecorderState>,
-    stdout: &mut impl Write,
+    events: &Events,
 ) -> Result<serde_json::Value, String> {
     if !state.is_recording() {
         return Err("Not recording".to_string());
@@ -101,13 +99,11 @@ pub fn stop_recording(
     // Give hooks time to exit their message loops
     std::thread::sleep(std::time::Duration::from_millis(100));
 
-    let events = state.take_events();
-    let actions = action_builder::build_actions(events);
+    let raw_events = state.take_events();
+    let actions = action_builder::build_actions(raw_events);
 
     // Emit recording stopped event
-    let event = json!({ "event": "recording_stopped", "data": { "action_count": actions.len() } });
-    let _ = writeln!(stdout, "{}", event);
-    let _ = stdout.flush();
+    events.emit("recording_stopped", json!({ "action_count": actions.len() }));
 
     Ok(json!(actions))
 }

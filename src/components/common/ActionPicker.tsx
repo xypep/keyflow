@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { theme } from '../../styles/theme'
 import { ACTION_REGISTRY, ActionCategory, getCategoryColor, getCategoryIcon, getCategoryLabel } from '../../models/action'
+import { getDocument, setDocument } from '../../services/storage'
 
 interface ActionPickerProps {
   onSelect: (actionType: string, defaultParams: Record<string, unknown>) => void
@@ -10,19 +11,12 @@ interface ActionPickerProps {
 
 type SidebarTab = 'favorites' | ActionCategory
 
-const FAVORITES_KEY = 'keyflow_favorite_actions'
-
 function loadFavorites(): Set<string> {
-  try {
-    const raw = localStorage.getItem(FAVORITES_KEY)
-    return raw ? new Set(JSON.parse(raw)) : new Set()
-  } catch {
-    return new Set()
-  }
+  return new Set(getDocument<string[]>('favorites'))
 }
 
 function saveFavorites(favs: Set<string>) {
-  localStorage.setItem(FAVORITES_KEY, JSON.stringify([...favs]))
+  setDocument('favorites', [...favs])
 }
 
 const CATEGORIES: ActionCategory[] = [

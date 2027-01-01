@@ -12,9 +12,8 @@ pub mod actions;
 
 use crate::cancel::{self, CancelToken};
 use crate::input::held;
-use crate::ipc::{RpcEvent, serialize_event};
+use crate::events::Events;
 use serde_json::json;
-use std::io::Write;
 use std::sync::{Arc, Mutex, Condvar};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
@@ -76,7 +75,7 @@ impl AgentState {
     pub fn start(
         self: &Arc<Self>,
         pipeline: training::TrainingPipeline,
-        writer: Box<dyn Write + Send>,
+        events: Events,
     ) -> Result<(), String> {
         self.stop();
         if !self.wait_stopped(Duration::from_secs(5)) {
@@ -92,7 +91,7 @@ impl AgentState {
         let state = Arc::clone(self);
         let handle = thread::Builder::new().name("agent".into()).spawn(move || {
             let _scope = cancel::enter(token);
-            training::run_agent_loop(Arc::clone(&state), writer);
+            training::run_agent_loop(Arc::clone(&state), events);
             held::release_current_thread();
             state.running.store(false, Ordering::SeqCst);
         }).map_err(|e| {
@@ -148,35 +147,14 @@ impl AgentState {
     }
 }
 
-/// Send an agent metrics event through IPC
-pub fn emit_metrics(writer: &mut dyn Write, metrics: &AgentMetrics) {
-    let event = RpcEvent {
-        event: "agent:metrics".to_string(),
-        data: serde_json::to_value(metrics).unwrap_or(json!({})),
-    };
-    let json = serialize_event(&event);
-    let _ = writer.write_all(json.as_bytes());
-    let _ = writer.flush();
+pub fn emit_metrics(events: &Events, metrics: &AgentMetrics) {
+    events.emit("agent:metrics", serde_json::to_value(metrics).unwrap_or(json!({})));
 }
 
-/// Send an agent status event through IPC
-pub fn emit_status(writer: &mut dyn Write, status: &str, detail: &str) {
-    let event = RpcEvent {
-        event: "agent:status".to_string(),
-        data: json!({ "status": status, "detail": detail }),
-    };
-    let json = serialize_event(&event);
-    let _ = writer.write_all(json.as_bytes());
-    let _ = writer.flush();
+pub fn emit_status(events: &Events, status: &str, detail: &str) {
+    events.emit("agent:status", json!({ "status": status, "detail": detail }));
 }
 
-/// Send an agent error event through IPC
-pub fn emit_error(writer: &mut dyn Write, error: &str) {
-    let event = RpcEvent {
-        event: "agent:error".to_string(),
-        data: json!({ "error": error }),
-    };
-    let json = serialize_event(&event);
-    let _ = writer.write_all(json.as_bytes());
-    let _ = writer.flush();
+pub fn emit_error(events: &Events, error: &str) {
+    events.emit("agent:error", json!({ "error": error }));
 }

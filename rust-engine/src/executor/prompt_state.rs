@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
-/// Response from the Electron prompt dialog
+/// Response from the prompt dialog
 #[derive(Debug, Clone, PartialEq)]
 pub struct PromptResponse {
     pub value: String,

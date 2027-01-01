@@ -1,10 +1,9 @@
-use std::io::Write;
 use std::sync::mpsc;
 use std::thread;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::ipc::{RpcEvent, serialize_event};
+use crate::events::Events;
 use super::hotkey::{HotkeyListener, HotkeyEvent};
 use super::typed_string::{TypedStringListener, TypedStringBinding, TypedStringEvent};
 use super::app_focus::{AppFocusListener, AppFocusBinding, AppFocusEvent};
@@ -49,8 +48,8 @@ impl TriggerManager {
         }
     }
 
-    /// Start all trigger listeners. Events are serialized to stdout as IPC events.
-    pub fn start(&mut self, stdout_writer: std::sync::Arc<std::sync::Mutex<Box<dyn Write + Send>>>) {
+    /// Start all trigger listeners. Each firing is sent as a `trigger_fired` event.
+    pub fn start(&mut self, events: Events) {
         // Create channels for each trigger type and merge into unified stream
         let (hotkey_tx, hotkey_rx) = mpsc::channel::<HotkeyEvent>();
         let (typed_tx, typed_rx) = mpsc::channel::<TypedStringEvent>();
@@ -69,43 +68,42 @@ impl TriggerManager {
         self.clipboard_watch.start(clipboard_tx);
 
         // Unified event forwarding thread
-        let writer = stdout_writer;
         let handle = thread::spawn(move || {
             loop {
                 // Check all channels (non-blocking)
                 let mut got_event = false;
 
                 while let Ok(e) = hotkey_rx.try_recv() {
-                    emit_trigger_event(&writer, "hotkey", &e.macro_id, &e.trigger_id, serde_json::json!({}));
+                    emit_trigger_event(&events, "hotkey", &e.macro_id, &e.trigger_id, serde_json::json!({}));
                     got_event = true;
                 }
                 while let Ok(e) = typed_rx.try_recv() {
-                    emit_trigger_event(&writer, "typed_string", &e.macro_id, &e.trigger_id, serde_json::json!({}));
+                    emit_trigger_event(&events, "typed_string", &e.macro_id, &e.trigger_id, serde_json::json!({}));
                     got_event = true;
                 }
                 while let Ok(e) = focus_rx.try_recv() {
-                    emit_trigger_event(&writer, "app_focus", &e.macro_id, &e.trigger_id, serde_json::json!({}));
+                    emit_trigger_event(&events, "app_focus", &e.macro_id, &e.trigger_id, serde_json::json!({}));
                     got_event = true;
                 }
                 while let Ok(e) = timer_rx.try_recv() {
-                    emit_trigger_event(&writer, "timer", &e.macro_id, &e.trigger_id, serde_json::json!({}));
+                    emit_trigger_event(&events, "timer", &e.macro_id, &e.trigger_id, serde_json::json!({}));
                     got_event = true;
                 }
                 while let Ok(e) = file_rx.try_recv() {
-                    emit_trigger_event(&writer, "file_watch", &e.macro_id, &e.trigger_id, serde_json::json!({
+                    emit_trigger_event(&events, "file_watch", &e.macro_id, &e.trigger_id, serde_json::json!({
                         "change_type": e.change_type,
                         "file_path": e.file_path,
                     }));
                     got_event = true;
                 }
                 while let Ok(e) = window_rx.try_recv() {
-                    emit_trigger_event(&writer, "window_watch", &e.macro_id, &e.trigger_id, serde_json::json!({
+                    emit_trigger_event(&events, "window_watch", &e.macro_id, &e.trigger_id, serde_json::json!({
                         "window_title": e.window_title,
                     }));
                     got_event = true;
                 }
                 while let Ok(e) = clipboard_rx.try_recv() {
-                    emit_trigger_event(&writer, "clipboard_changed", &e.macro_id, &e.trigger_id, serde_json::json!({}));
+                    emit_trigger_event(&events, "clipboard_changed", &e.macro_id, &e.trigger_id, serde_json::json!({}));
                     got_event = true;
                 }
 
@@ -244,7 +242,7 @@ impl TriggerManager {
                 });
                 Ok(())
             }
-            // script and execute_macro are handled on the Electron side
+            // script and execute_macro are not triggers of the engine
             "script" | "execute_macro" => Ok(()),
             unknown => Err(format!("Unknown trigger type: {}", unknown)),
         }
@@ -285,7 +283,7 @@ impl TriggerManager {
 }
 
 fn emit_trigger_event(
-    writer: &std::sync::Arc<std::sync::Mutex<Box<dyn Write + Send>>>,
+    events: &Events,
     trigger_type: &str,
     macro_id: &str,
     trigger_id: &str,
@@ -302,16 +300,7 @@ fn emit_trigger_event(
         }
     }
 
-    let event = RpcEvent {
-        event: "trigger_fired".to_string(),
-        data,
-    };
-    let json = serialize_event(&event);
-
-    if let Ok(mut w) = writer.lock() {
-        let _ = w.write_all(json.as_bytes());
-        let _ = w.flush();
-    }
+    events.emit("trigger_fired", data);
 }
 
 impl Drop for TriggerManager {
@@ -336,35 +325,15 @@ mod tests {
         }
     }
 
-    #[derive(Clone, Default)]
-    struct Output(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Output {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[test]
     fn trigger_registered_after_start_reaches_the_output() {
-        let output = Output::default();
+        let (tx, rx) = mpsc::channel();
         let mut manager = TriggerManager::new();
-        manager.start(Arc::new(Mutex::new(Box::new(output.clone()))));
+        manager.start(Events::new(move |name, data| { let _ = tx.send((name.to_string(), data)); }));
         manager.register_trigger(&registration("timer", json!({ "intervalMs": 50, "repeat": true }))).unwrap();
 
-        let start = Instant::now();
-        while output.0.lock().unwrap().is_empty() {
-            assert!(start.elapsed() < Duration::from_secs(20), "timer did not fire");
-            thread::sleep(Duration::from_millis(20));
-        }
-        let text = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
-        let event: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
-        assert_eq!(event["event"], "trigger_fired");
-        assert_eq!(event["data"], json!({ "trigger_type": "timer", "macro_id": "m", "trigger_id": "t" }));
+        let event = rx.recv_timeout(Duration::from_secs(20)).expect("timer did not fire");
+        assert_eq!(event, ("trigger_fired".to_string(), json!({ "trigger_type": "timer", "macro_id": "m", "trigger_id": "t" })));
     }
 
     #[test]
@@ -399,7 +368,7 @@ mod tests {
             return;
         }
         let mut manager = TriggerManager::new();
-        manager.start(Arc::new(Mutex::new(Box::new(Output::default()))));
+        manager.start(Events::new(|_, _| {}));
         let hotkey = |macro_id: &str| TriggerRegistration {
             macro_id: macro_id.into(),
             ..registration("hotkey", json!({ "key": "F9", "modifiers": ["ctrl", "alt", "shift", "win"] }))

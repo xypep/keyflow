@@ -6,7 +6,8 @@
 |---|---|---|
 | 1 – Baseline | ✅ | Baut, startet, `ping` antwortet. Smoke-Test läuft, tippt aber `€` nicht zuverlässig |
 | 2 – Fundament | ✅ | Trigger, Not-Aus, Prompts und Variablen laufen, 88 Engine- und 46 Frontend-Tests grün. CI-Workflow liegt bereit, lief aber noch nie auf GitHub |
-| 3 – Umbau auf Tauri 2 | offen | |
+| 3a – Umbau auf Tauri 2 | ✅ | Electron ist raus, Engine läuft in der App. 105 Rust- und 58 Frontend-Tests grün, Smoke-Test 6 von 6. Startet in dieser VM nur mit gesetztem WebView2-Pfad |
+| 3b – Redesign | offen | |
 | 4 – Automatischer Action-Test | offen | |
 | 5 – Release-Build | offen | |
 | 6 – Kleine Features | offen | |
@@ -123,3 +124,65 @@ cargo check (Windows, Linux) 0 Fehler, 41 Warnungen unter Windows
 ```
 
 Ohne Desktop (SSH, Dienst) überspringen sich die Tests, die Tastatur-Layout oder Hotkeys brauchen, mit einem Hinweis. Mit `KEYFLOW_REQUIRE_DESKTOP=1` schlagen sie stattdessen fehl. Der Desktop-Lauf oben nutzte diese Einstellung.
+
+## Umbau auf Tauri 2 (Etappe 3a, 2027-01-01)
+
+Etappe 3 ist geteilt: 3a ist der Umbau mit dem bisherigen Aussehen, 3b das Redesign nach `design/`.
+
+### Anforderungen
+
+| Punkt | Umsetzung | Nachweis |
+|---|---|---|
+| Tauri 2 | `src-tauri/`, gemeinsamer Cargo-Workspace mit `rust-engine/` | `npx tauri build --debug --no-bundle` |
+| Engine als Commands und Events | `keyflow-engine` ist eine Bibliothek. Ereignisse holt die Oberfläche aus einer begrenzten Warteschlange ab (`event_queue.rs`) | `nothing_is_lost_or_reordered_in_a_flood`; Desktop: Stop beendet eine Endlosschleife, die das Fenster mit Ereignissen flutet |
+| `window.keyflow` | `src/services/bridge.ts` auf Basis von `invoke` | Desktop: App-Prüfung, Dateidialog, Export-Download |
+| Tray | `window.rs`. Schließen versteckt das Fenster, `keyflow.exe --quit` beendet die App | Desktop: Verstecken, Wiederanzeigen, Beenden. Das Tray-Menü selbst wurde nicht angeklickt |
+| B6, S2 | `rquickjs`: 64 MB Limit, Timeout, Abbruch, kein Zugriff auf Host, Dateien und Netzwerk | `javascript::*`; Desktop: Ergebnis und Variablen kommen an |
+| B9 | Autostart-Plugin | Desktop: Registry-Eintrag erscheint und verschwindet. Keine echte Neuanmeldung geprüft |
+| B10 | `macroManagement.ts`, höchstens 20 Makros in einer Kette | `macroManagement.test.ts`; Desktop: Starten und Deaktivieren |
+| TODO #19 | Verlauf nennt Auslöser, Dauer und Fehler | Desktop: Timer- und Makro-Läufe stehen im Dashboard |
+| S1 | Speicherfehler erscheinen als Hinweis mit „Try again“, Snapshots liegen getrennt | `storage.test.ts`; Desktop: Schreibfehler erzwungen |
+| Persistenz | JSON in `%APPDATA%\KeyFlow` mit `schemaVersion`, beschädigte Dateien bleiben als Kopie erhalten | `storage::*` |
+| Migration | `legacy.rs` liest den `localStorage` der Electron-Version, ohne ihn zu ändern | `legacy::*`; Desktop: Kopie eines echten Electron-Profils übernommen |
+| Electron entfernt | `electron/` und sechs Pakete sind raus | `package.json` |
+
+### Messwerte
+
+Debug-Builds im Leerlauf, 4 GB RAM:
+
+| | Electron | Tauri |
+|---|---|---|
+| Prozesse | 6 | 8 (davon 1 Konsole des Debug-Builds) |
+| Privater Arbeitsspeicher im RAM | 64 MB | 84 MB |
+| Privat reservierter Speicher | 131 MB | 122 MB |
+| Fenster sichtbar nach | 3159 ms | 110 ms (Seite eventuell noch leer) |
+
+**Der Umbau spart keinen Arbeitsspeicher.** Fast alles davon ist WebView2. Der erste volle Build dauerte 7 bis 9 Minuten, der zugesicherte Speicher stieg auf rund 5,3 GB (mit Auslagerungsdatei).
+
+### Dabei gefunden und behoben
+
+- Beim Beenden hing die App: Sie wartete auf einen Trigger-Thread, der selbst auf das Fenster der App wartete.
+- Makros, die sich im Kreis starten, enden jetzt nach 20 Schritten.
+
+### Offen
+
+- **WebView2 fehlt in dieser VM.** Die Registry nennt Version 152, die Dateien sind aber weg. Ohne die Umgebungsvariable `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=C:\Windows\System32\Microsoft-Edge-WebView` bricht die App beim Start ab. Alle Prüfungen liefen mit dieser Variable.
+- `execute_macro` und `execute_subroutine` tun nichts und melden trotzdem Erfolg. `trigger_macro_by_name` funktioniert.
+- Die App rechnet jetzt in echten Pixeln. Auf skalierten Bildschirmen können Klick-Koordinaten alter Makros deshalb danebenliegen. Nicht geprüft.
+- Die Einstellungen „Close to tray“, „Minimize to tray“ und „Dev tools“ haben wie vorher keine Wirkung.
+- Der Telegram-Token liegt weiter im Klartext in `settings.json`.
+- Release-Build und Installer sind nicht gebaut (Etappe 5), der CI-Workflow lief noch nie.
+- `npm audit` meldet noch 5 Schwachstellen, die nur mit größeren Versionssprüngen weggehen.
+
+### Testausgabe
+
+```
+cargo test --workspace       10 (App) + 95 (Engine) passed; 0 failed
+Desktop-Sitzung (Engine)     91 passed; 0 failed; 4 filtered out (Prozess-Tests)
+npx vitest run               7 Dateien, 58 passed
+npx tsc --noEmit             0 Fehler
+cargo check (Linux, Engine)  0 Fehler
+App-Prüfung auf dem Desktop  0 failed
+Engine auf dem Desktop       alle 7 Trigger, Not-Aus in rund 0,1 s, Tippen 8/8
+Smoke-Test in Notepad        6/6
+```

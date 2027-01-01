@@ -22,10 +22,10 @@
 | 13 | **NEU:** Doppelklick auf Export-Datei → KeyFlow öffnet + importiert | ❌ | siehe Abschnitt 3 |
 | 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ❌ | siehe Abschnitt 4 |
 | 15 | **NEU:** Mausbewegung mit einstellbarer Geschwindigkeit + Pfad | ❌ | `move_click_mouse` springt heute direkt ans Ziel (`rust-engine/src/input/mouse.rs`, `MOUSEEVENTF_ABSOLUTE`) – siehe Abschnitt 5 |
-| 16 | **NEU:** Not-Aus-Hotkey, stoppt jedes Makro sofort | ❌ | eingeplant in GOAL.md Etappe 2 |
-| 17 | **NEU:** Variablen in jedem Textfeld, eine Schreibweise | ❌ | eingeplant in GOAL.md Etappe 2 |
+| 16 | **NEU:** Not-Aus-Hotkey, stoppt jedes Makro sofort | ✅ | `rust-engine/src/emergency.rs`, Strg+Alt+F12 |
+| 17 | **NEU:** Variablen in jedem Textfeld, eine Schreibweise | ✅ | `rust-engine/src/executor/template.rs`, `%name%` |
 | 18 | **NEU:** Ask-AI-Action (Ollama, Claude, ChatGPT) | ❌ | eingeplant in GOAL.md Etappe 6, siehe Abschnitt 6 |
-| 19 | **NEU:** Verlauf auch für Trigger-Läufe | ❌ | eingeplant in GOAL.md Etappe 3, siehe Abschnitt 6 |
+| 19 | **NEU:** Verlauf auch für Trigger-Läufe | ✅ | Dashboard zeigt Auslöser, Dauer und Fehler (`ExecutionLog.tsx`) |
 | 20 | **NEU:** Rechte-Übersicht beim Import | ❌ | eingeplant in GOAL.md Etappe 5, siehe Abschnitt 6 |
 
 ## 2. Geplante Actions (Windows) – was noch fehlt
