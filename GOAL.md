@@ -319,7 +319,11 @@ Beim Aufnehmen eines Hotkeys im Trigger-Editor (und bei `create_macro`/`update_m
 | Verknüpfungs-Hotkeys | `.lnk`-Dateien auf dem Desktop und im Startmenü (Benutzer + Alle Benutzer) per `IShellLink::GetHotkey` lesen | „Used by shortcut *Name.lnk*“ |
 
 - [ ] **Nicht überschreibbar → blockieren:** Strg+Alt+Entf, Win+L (Windows lässt das nicht zu)
-- [ ] Alles andere → **Warnung**, Speichern bleibt möglich
+- [ ] Alles andere → **Warnung** mit Button **„Use anyway“**
+- [ ] ⚠️ „Use anyway“ muss auch **wirklich funktionieren**: Hat ein anderes Programm den Hotkey per `RegisterHotKey` belegt, schlägt KeyFlows eigene Anmeldung ebenfalls fehl und der Trigger würde nie feuern. Dann stattdessen über den Low-Level-Tastatur-Hook (`WH_KEYBOARD_LL`, wie beim Textkürzel-Trigger) auslösen. Gleiches für Windows- und `.lnk`-Kürzel
+  - Auswahl im Dialog: **„KeyFlow only“** (Standard, Tastendruck wird abgefangen) oder **„Both“** (anderes Programm bekommt ihn auch)
+  - Der Trigger zeigt danach dauerhaft ein kleines Warnsymbol mit der Konfliktquelle, damit man später noch sieht, warum
+  - Test: Test-App belegt einen Hotkey, „Use anyway“ mit „KeyFlow only“ → nur das Makro läuft; mit „Both“ → beide reagieren
 - [ ] Grenzen in der UI ehrlich nennen: Programme mit eigenem Tastatur-Hook (manche Spiele, AutoHotkey) und Kürzel innerhalb einzelner Programme (z. B. Strg+S im Editor) lassen sich nicht erkennen
 - [ ] Prüfung schnell halten: `.lnk`-Scan beim Start im Hintergrund, Ergebnis zwischenspeichern
 - [ ] Tests: eigener Konflikt, Test-App registriert einen Hotkey → erkannt, `.lnk` mit Hotkey in `C:\kf-test\` bzw. im Startmenü → erkannt, `DisabledHotkeys` gesetzt → Win-Kürzel gilt als frei
