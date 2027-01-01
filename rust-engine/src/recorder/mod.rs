@@ -1,109 +1,51 @@
-pub mod keyboard_hook;
-pub mod mouse_hook;
 pub mod action_builder;
+#[cfg(windows)]
+mod hooks;
 
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use crate::events::Events;
-use std::time::Instant;
-use serde_json::json;
 use action_builder::RawEvent;
+use serde_json::json;
+use std::sync::{mpsc, Mutex};
 
-/// Recording state shared between hooks and the main thread
+#[cfg(windows)]
+use crate::triggers::message_thread::MessageThread;
+
+/// The running recording, if there is one
+#[derive(Default)]
 pub struct RecorderState {
-    pub recording: AtomicBool,
-    pub events: Mutex<Vec<RawEvent>>,
-    pub start_time: Mutex<Option<Instant>>,
+    #[cfg(windows)]
+    running: Mutex<Option<(MessageThread, mpsc::Receiver<RawEvent>)>>,
 }
 
-impl RecorderState {
-    pub fn new() -> Self {
-        Self {
-            recording: AtomicBool::new(false),
-            events: Mutex::new(Vec::new()),
-            start_time: Mutex::new(None),
-        }
-    }
-
-    pub fn start(&self) {
-        *self.start_time.lock().unwrap() = Some(Instant::now());
-        self.events.lock().unwrap().clear();
-        self.recording.store(true, Ordering::SeqCst);
-    }
-
-    pub fn stop(&self) {
-        self.recording.store(false, Ordering::SeqCst);
-    }
-
-    pub fn is_recording(&self) -> bool {
-        self.recording.load(Ordering::SeqCst)
-    }
-
-    pub fn push_event(&self, event: RawEvent) {
-        if self.is_recording() {
-            self.events.lock().unwrap().push(event);
-        }
-    }
-
-    pub fn elapsed_ms(&self) -> u64 {
-        self.start_time.lock().unwrap()
-            .map(|t| t.elapsed().as_millis() as u64)
-            .unwrap_or(0)
-    }
-
-    pub fn take_events(&self) -> Vec<RawEvent> {
-        std::mem::take(&mut *self.events.lock().unwrap())
-    }
-}
-
-/// Start recording keyboard and mouse events.
-/// Returns immediately; recording happens on background threads with hooks.
-pub fn start_recording(
-    state: &Arc<RecorderState>,
-    events: &Events,
-) -> Result<(), String> {
-    if state.is_recording() {
+/// Record keyboard and mouse until `stop_recording`.
+#[cfg(windows)]
+pub fn start_recording(state: &RecorderState, events: &Events) -> Result<(), String> {
+    let mut running = state.running.lock().unwrap();
+    if running.is_some() {
         return Err("Already recording".to_string());
     }
-
-    state.start();
-
-    // Start keyboard hook thread
-    let ks = Arc::clone(state);
-    std::thread::spawn(move || {
-        keyboard_hook::run_keyboard_hook(&ks);
-    });
-
-    // Start mouse hook thread
-    let ms = Arc::clone(state);
-    std::thread::spawn(move || {
-        mouse_hook::run_mouse_hook(&ms);
-    });
-
-    // Emit recording started event
+    let (tx, rx) = mpsc::channel();
+    *running = Some((hooks::listen(tx)?, rx));
     events.emit("recording_started", json!({}));
-
     Ok(())
 }
 
-/// Stop recording and convert raw events to macro actions.
-pub fn stop_recording(
-    state: &Arc<RecorderState>,
-    events: &Events,
-) -> Result<serde_json::Value, String> {
-    if !state.is_recording() {
-        return Err("Not recording".to_string());
-    }
-
-    state.stop();
-
-    // Give hooks time to exit their message loops
-    std::thread::sleep(std::time::Duration::from_millis(100));
-
-    let raw_events = state.take_events();
-    let actions = action_builder::build_actions(raw_events);
-
-    // Emit recording stopped event
+/// Stop recording and convert the raw events to macro actions.
+#[cfg(windows)]
+pub fn stop_recording(state: &RecorderState, events: &Events) -> Result<serde_json::Value, String> {
+    let (thread, recorded) = state.running.lock().unwrap().take().ok_or("Not recording")?;
+    thread.stop();
+    let actions = action_builder::build_actions(recorded.try_iter().collect());
     events.emit("recording_stopped", json!({ "action_count": actions.len() }));
-
     Ok(json!(actions))
+}
+
+#[cfg(not(windows))]
+pub fn start_recording(_: &RecorderState, _: &Events) -> Result<(), String> {
+    Err("Recording is only supported on Windows".to_string())
+}
+
+#[cfg(not(windows))]
+pub fn stop_recording(_: &RecorderState, _: &Events) -> Result<serde_json::Value, String> {
+    Err("Not recording".to_string())
 }

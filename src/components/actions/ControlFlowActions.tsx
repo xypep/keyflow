@@ -1,6 +1,7 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { Condition, ConditionType } from '../../models/action'
+import { labelStyle, numInputStyle, selectStyle, textInputStyle, textareaStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -68,14 +69,14 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
             onChange={(condition) => onChange({ condition })}
           />
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-            <label style={{ fontSize: '11px', color: theme.textDim }}>Timeout (ms):</label>
+            <label style={labelStyle}>Timeout (ms):</label>
             <input
               type="number"
               value={(action.params.timeout as number) || 30000}
               onChange={(e) => onChange({ timeout: parseInt(e.target.value) || 0 })}
               style={numInputStyle}
             />
-            <label style={{ fontSize: '11px', color: theme.textDim }}>Check every (ms):</label>
+            <label style={labelStyle}>Check every (ms):</label>
             <input
               type="number"
               value={(action.params.checkInterval as number) || 500}
@@ -88,28 +89,28 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
     case 'break_from_loop':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Exit the current loop (repeat, while, until, for_each).</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Exit the current loop (repeat, while, until, for_each).</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'continue_loop':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Skip to the next iteration of the current loop.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Skip to the next iteration of the current loop.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'retry_this_loop':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Restart the current loop iteration.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Restart the current loop iteration.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'throw':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Error message to throw:</label>
+          <label style={labelStyle}>Error message to throw:</label>
           <input
             value={(action.params?.message as string) ?? ''}
             onChange={(e) => onChange({ ...action.params, message: e.target.value })}
@@ -127,7 +128,7 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
             onChange={(condition) => onChange({ ...action.params, condition })}
           />
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <label style={{ fontSize: '11px', color: theme.textDim }}>Message if assertion fails:</label>
+            <label style={labelStyle}>Message if assertion fails:</label>
             <input
               value={(action.params?.message as string) ?? ''}
               onChange={(e) => onChange({ ...action.params, message: e.target.value })}
@@ -140,7 +141,7 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
     case 'set_action_delay':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Delay in milliseconds between actions:</label>
+          <label style={labelStyle}>Delay in milliseconds between actions:</label>
           <input
             type="number"
             value={(action.params?.delay as number) ?? 0}
@@ -153,7 +154,7 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
     case 'execute_subroutine':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Name of the subroutine macro:</label>
+          <label style={labelStyle}>Name of the subroutine macro:</label>
           <input
             value={(action.params?.subroutineName as string) ?? ''}
             onChange={(e) => onChange({ ...action.params, subroutineName: e.target.value })}
@@ -165,7 +166,7 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
     case 'return_from_subroutine':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Value to return:</label>
+          <label style={labelStyle}>Value to return:</label>
           <input
             value={(action.params?.returnValue as string) ?? ''}
             onChange={(e) => onChange({ ...action.params, returnValue: e.target.value })}
@@ -177,7 +178,7 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
     case 'semaphore_lock':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Semaphore name:</label>
+          <label style={labelStyle}>Semaphore name:</label>
           <input
             value={(action.params?.semaphoreName as string) ?? ''}
             onChange={(e) => onChange({ ...action.params, semaphoreName: e.target.value })}
@@ -189,7 +190,7 @@ export function ControlFlowActionConfig({ action, onChange }: ActionConfigProps)
     case 'semaphore_unlock':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Semaphore name:</label>
+          <label style={labelStyle}>Semaphore name:</label>
           <input
             value={(action.params?.semaphoreName as string) ?? ''}
             onChange={(e) => onChange({ ...action.params, semaphoreName: e.target.value })}
@@ -227,7 +228,7 @@ function ConditionConfig({ label, condition, onChange }: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>{label}</label>
+      <label style={labelStyle}>{label}</label>
       <select
         value={condition.type}
         onChange={(e) => onChange({ ...condition, type: e.target.value as ConditionType })}
@@ -262,7 +263,7 @@ function ConditionConfig({ label, condition, onChange }: {
 function MaxIterationsInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Max iterations (safety limit):</label>
+      <label style={labelStyle}>Max iterations (safety limit):</label>
       <input
         type="number"
         min={1}
@@ -281,7 +282,7 @@ function RepeatConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Repeat</label>
+        <label style={labelStyle}>Repeat</label>
         <input
           type="number"
           min={1}
@@ -290,10 +291,10 @@ function RepeatConfig({ action, onChange }: ActionConfigProps) {
           onChange={(e) => onChange({ count: parseInt(e.target.value) || 1 })}
           style={{ ...numInputStyle, width: '80px' }}
         />
-        <label style={{ fontSize: '11px', color: theme.textDim }}>times</label>
+        <label style={labelStyle}>times</label>
       </div>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Counter variable (optional):</label>
+        <label style={labelStyle}>Counter variable (optional):</label>
         <input
           value={(action.params.variable as string) || ''}
           onChange={(e) => onChange({ variable: e.target.value })}
@@ -309,7 +310,7 @@ function ForEachConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Source:</label>
+        <label style={labelStyle}>Source:</label>
         <select
           value={(action.params.source as string) || 'lines'}
           onChange={(e) => onChange({ source: e.target.value })}
@@ -328,7 +329,7 @@ function ForEachConfig({ action, onChange }: ActionConfigProps) {
         style={textareaStyle}
       />
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Store each item in variable:</label>
+        <label style={labelStyle}>Store each item in variable:</label>
         <input
           value={(action.params.variable as string) || 'item'}
           onChange={(e) => onChange({ variable: e.target.value })}
@@ -343,10 +344,10 @@ function ForEachConfig({ action, onChange }: ActionConfigProps) {
 function TryCatchInfo() {
   return (
     <div style={{ color: theme.textDim, fontSize: '12px', lineHeight: 1.5 }}>
-      <div>Place actions in the <strong style={{ color: theme.textBright }}>Then</strong> block to try them.</div>
-      <div>If any action fails, the <strong style={{ color: theme.textBright }}>Else</strong> block runs instead.</div>
+      <div>Place actions in the <strong style={{ color: theme.textBright }}>Try</strong> block to try them.</div>
+      <div>If any action fails, the <strong style={{ color: theme.textBright }}>Catch</strong> block runs instead.</div>
       <div style={{ marginTop: '4px', fontSize: '11px', color: theme.textMuted }}>
-        The error message is stored in the <code style={{ color: theme.actionVariable }}>__error</code> variable.
+        The error message is stored in the <code style={{ color: theme.textAccent }}>__error</code> variable.
       </div>
     </div>
   )
@@ -355,7 +356,7 @@ function TryCatchInfo() {
 function ExecuteMacroConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Macro name to execute:</label>
+      <label style={labelStyle}>Macro name to execute:</label>
       <input
         value={(action.params.macroName as string) || ''}
         onChange={(e) => onChange({ macroName: e.target.value })}
@@ -377,7 +378,7 @@ function CommentConfig({ action, onChange }: ActionConfigProps) {
         style={{
           ...textareaStyle,
           fontStyle: 'italic',
-          color: (action.params.color as string) || theme.actionControl,
+          color: (action.params.color as string) || theme.textDim,
         }}
       />
     </div>
@@ -387,7 +388,7 @@ function CommentConfig({ action, onChange }: ActionConfigProps) {
 function GroupConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Group name:</label>
+      <label style={labelStyle}>Group name:</label>
       <input
         value={(action.params.name as string) || 'Action Group'}
         onChange={(e) => onChange({ name: e.target.value })}
@@ -418,7 +419,7 @@ function SwitchCaseConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Switch on variable:</label>
+        <label style={labelStyle}>Switch on variable:</label>
         <input
           value={(action.params.variable as string) || ''}
           onChange={(e) => onChange({ variable: e.target.value })}
@@ -464,47 +465,4 @@ function SwitchCaseConfig({ action, onChange }: ActionConfigProps) {
       </button>
     </div>
   )
-}
-
-// ── Shared styles ──
-
-const numInputStyle: React.CSSProperties = {
-  width: '80px',
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '4px 8px',
-  color: theme.textBright,
-  fontSize: '13px',
-  fontFamily: 'Consolas, monospace',
-}
-
-const textInputStyle: React.CSSProperties = {
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '4px 8px',
-  color: theme.textBright,
-  fontSize: '13px',
-}
-
-const selectStyle: React.CSSProperties = {
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '4px 8px',
-  color: theme.textBright,
-  fontSize: '13px',
-}
-
-const textareaStyle: React.CSSProperties = {
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '8px',
-  color: theme.textBright,
-  fontSize: '13px',
-  fontFamily: 'Consolas, monospace',
-  resize: 'vertical',
-  minHeight: '50px',
 }

@@ -1,5 +1,6 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
+import { infoStyle, inputStyle, labelStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -7,7 +8,7 @@ interface ActionConfigProps {
 }
 
 const browserBanner = (
-  <div style={{ padding: '8px 12px', background: '#3d3520', borderRadius: 4, marginBottom: 8, fontSize: 12, color: '#d7ba7d' }}>
+  <div style={{ padding: '8px 12px', background: 'var(--warning-bg)', borderRadius: 4, marginBottom: 8, fontSize: 12, color: 'var(--warning-text)' }}>
     Browser automation requires Chrome DevTools Protocol. Chrome/Edge must be running with remote debugging enabled.
   </div>
 )
@@ -246,14 +247,3 @@ export function BrowserActionConfig({ action, onChange }: ActionConfigProps) {
       return null
   }
 }
-
-const infoStyle: React.CSSProperties = {
-  padding: '8px 12px',
-  background: theme.bgInput,
-  borderRadius: 4,
-  fontSize: 13,
-  color: theme.textBright,
-}
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle }

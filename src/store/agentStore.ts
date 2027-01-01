@@ -11,16 +11,6 @@ export type NNNodeCategory =
   | 'action'
   | 'monitor'
 
-export const NN_CATEGORY_COLORS: Record<NNNodeCategory, string> = {
-  input: '#3794ff',
-  processing: '#888888',
-  neural_network: '#c586c0',
-  reward: '#cca700',
-  training: '#4ec9b0',
-  action: '#ce9178',
-  monitor: '#4ec9b0',
-}
-
 export interface NNNodeDef {
   type: string
   name: string
@@ -34,15 +24,6 @@ export interface PortDef {
   id: string
   name: string
   type: 'image' | 'float_arr' | 'float' | 'action' | 'config' | 'metrics'
-}
-
-export const PORT_COLORS: Record<string, string> = {
-  image: '#3794ff',
-  float_arr: '#4ec9b0',
-  float: '#cca700',
-  action: '#f44747',
-  config: '#888888',
-  metrics: '#4ec9b0',
 }
 
 // ── All 25 Node Type Definitions ──

@@ -3,6 +3,7 @@ import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { useSettingsStore } from '../../store/settingsStore'
 import { PathInput } from '../common/PathInput'
+import { inputStyle, labelStyle, requiredLabelStyle, selectStyle, textareaStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -17,8 +18,8 @@ function TokenWarning() {
   return (
     <div style={{
       padding: '8px 10px',
-      background: `${theme.warning}18`,
-      border: `1px solid ${theme.warning}44`,
+      background: 'var(--warning-bg)',
+      border: '1px solid var(--warning-border)',
       borderRadius: theme.radius,
       fontSize: '11px',
       color: theme.warning,
@@ -48,7 +49,7 @@ function ChatIdHelper() {
         style={{
           background: 'none',
           border: 'none',
-          color: '#27a7e7',
+          color: 'var(--cat-telegram)',
           fontSize: '11px',
           cursor: 'pointer',
           padding: '0',
@@ -64,7 +65,7 @@ function ChatIdHelper() {
           marginTop: '8px',
           padding: '12px 14px',
           background: theme.bgInput,
-          border: `1px solid #27a7e755`,
+          border: `1px solid ${theme.borderLight}`,
           borderRadius: '6px',
           fontSize: '12px',
           color: theme.text,
@@ -82,7 +83,7 @@ function ChatIdHelper() {
             <div key={i} style={{ display: 'flex', gap: '8px', marginBottom: '5px' }}>
               <span style={{
                 width: '18px', height: '18px', borderRadius: '50%',
-                background: '#27a7e7', color: '#fff',
+                background: 'var(--cat-telegram)', color: '#fff',
                 fontSize: '10px', fontWeight: 700,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 flexShrink: 0, marginTop: '2px',
@@ -105,7 +106,7 @@ function ChatIdHelper() {
               alignItems: 'center',
               gap: '6px',
               padding: '5px 12px',
-              background: '#27a7e7',
+              background: 'var(--cat-telegram)',
               color: '#fff',
               border: 'none',
               borderRadius: '4px',
@@ -120,7 +121,7 @@ function ChatIdHelper() {
           <div style={{
             marginTop: '10px',
             padding: '7px 10px',
-            background: '#ffffff08',
+            background: theme.bgHover,
             borderRadius: '4px',
             fontFamily: 'Consolas, monospace',
             fontSize: '11px',
@@ -128,7 +129,7 @@ function ChatIdHelper() {
             wordBreak: 'break-all',
           }}>
             Response will look like:<br />
-            <span style={{ color: '#27a7e7' }}>
+            <span style={{ color: 'var(--cat-telegram)' }}>
               {'{"ok":true,"result":[{"message":{"chat":{"id":'}
               <span style={{ color: theme.textBright, fontWeight: 700 }}>123456789</span>
               {'}}}}]}'}
@@ -389,9 +390,3 @@ export function TelegramActionConfig({ action, onChange }: ActionConfigProps) {
       return null
   }
 }
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const requiredLabelStyle: React.CSSProperties = { fontSize: '11px', color: theme.text, fontWeight: 600 }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle }
-const textareaStyle: React.CSSProperties = { ...inputStyle, fontFamily: 'Consolas, monospace', resize: 'vertical' as const, minHeight: '60px', padding: '8px' }

@@ -1,0 +1,104 @@
+/* What the app needs besides the design in base.css and screens/ */
+
+/* ── Title bar ── */
+.app-menu { gap: 8px; padding: 0 6px; margin-left: -6px; }
+#brand-logo { display: inline-flex; }
+/* Without the minimum of 0 the title bar widens the app, and its buttons leave a narrow window */
+.app { grid-template-columns: minmax(0, 1fr); }
+.body { grid-template-columns: var(--nav-w) minmax(0, 1fr); }
+.titlebar-crumb b { overflow: hidden; text-overflow: ellipsis; }
+.titlebar-search { flex: 0 1 300px; min-width: 130px; overflow: hidden; }
+.titlebar-search > span:not(.kbd-group) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titlebar-search .kbd-group { flex-shrink: 0; }
+.engine-pill { min-width: 0; }
+.wincontrols, .titlebar-tools { flex-shrink: 0; }
+
+/* ── Notices, dialogs, forms ── */
+.storage-notice {
+  display: flex; align-items: center; gap: var(--sp-2_5); flex-shrink: 0; padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--danger-border); background: var(--danger-bg); color: var(--danger-text);
+  font-size: var(--text-sm); overflow-wrap: anywhere;
+}
+.prompt-items { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 50vh; }
+.prompt-items .btn { justify-content: flex-start; flex-shrink: 0; }
+.path-input { display: flex; align-items: center; gap: var(--sp-1); flex: 1 1 auto; min-width: 0; }
+.path-input .input { flex: 1 1 auto; min-width: 0; }
+.form-stack { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mc-trig { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.link { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.dot[data-tone="success"] { background: var(--success); }
+.dot[data-tone="warning"] { background: var(--warning); }
+
+/* ── Start animation: new rows enter from below ── */
+.scr-loading .ld-row { transform: translateY(var(--y)); opacity: var(--o); }
+.logo-flame, .logo-core { transform-box: fill-box; transform-origin: 50% 100%; }
+@starting-style {
+  .scr-loading.is-motion .ld-row { transform: translateY(90px); opacity: 0; }
+  .scr-loading.is-reduced .ld-row { opacity: 0; }
+}
+
+/* ── Dashboard ── */
+.scr-dashboard .db-row.is-pair { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.scr-dashboard .db-hmore { padding: var(--sp-2); }
+
+/* ── Macro editor ── */
+.mc-config { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mc-config-empty { font-size: var(--text-xs); color: var(--text-3); }
+.mc-config-desc { display: flex; gap: var(--sp-1_5); font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--text-3); }
+.mc-config-desc .icon { flex-shrink: 0; margin-top: 1px; }
+.mc-pk-fav { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-4); cursor: pointer; }
+.mc-pk-fav:hover { background: var(--bg-active); color: var(--text-1); }
+.mc-pk-fav[aria-pressed="true"] { color: var(--accent); }
+.mc-pk-fav[aria-pressed="true"] .icon { fill: currentColor; }
+.scr-macros .al-drop { min-height: 34px; border: 1px dashed var(--border-strong); border-radius: var(--r-md); }
+.scr-macros .al-drop[data-over="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.al-ghost-wrap { cursor: grabbing; }
+.tr-error { color: var(--danger-text); }
+.scr-macros .tr-interval { width: 88px; }
+.hs-identical { padding: var(--sp-6) var(--sp-3); text-align: center; font-size: var(--text-sm); color: var(--text-3); }
+
+/* ── Graphs: React Flow places the nodes, the design only dresses them ── */
+.react-flow { --xy-background-color: var(--bg-well); --xy-edge-stroke: var(--gs-8); --xy-edge-stroke-selected: var(--accent); --xy-connectionline-stroke: var(--accent); --xy-edge-label-background-color: var(--bg-well); --xy-edge-label-color: var(--text-3); font-family: inherit; }
+/* The layer is 0 px wide, with the general max-width for svg the edges would not be drawn */
+.react-flow__edges svg, .react-flow__connectionline { max-width: none; }
+.react-flow__node:focus-visible { outline: none; }
+.react-flow__node:focus-visible > * { outline: 2px solid var(--focus); outline-offset: 2px; }
+.scr-macros .react-flow .gv-node, .scr-agent .react-flow .ag-node { position: relative; }
+.scr-macros .react-flow__handle.gv-port { transform: none; min-width: 0; min-height: 0; pointer-events: none; }
+.scr-macros .react-flow__panel, .scr-agent .react-flow__panel { margin: var(--sp-3); }
+.scr-macros .react-flow .gv-zoom { position: static; }
+.react-flow .react-flow__edge-text { font-family: var(--font-sans); font-size: 10px; font-weight: 600; fill: var(--text-3); }
+.scr-macros .react-flow__minimap.gv-mini { margin: var(--sp-3); inset: auto 0 0 auto; }
+.scr-macros .react-flow__minimap.gv-mini svg { width: 100%; height: 100%; }
+
+.scr-agent .ag-flow { position: absolute; inset: 0; }
+.scr-agent .ag-stage.is-drop::after { content: ""; position: absolute; inset: 0; z-index: 5; box-shadow: inset 0 0 0 2px var(--accent-border); pointer-events: none; }
+.scr-agent .react-flow__handle.ag-port { top: 4px; min-width: 0; min-height: 0; transform: none; background: var(--bg-card); border: 2px solid var(--pc); }
+.scr-agent .react-flow__handle.ag-port:hover, .scr-agent .react-flow__handle.ag-port.valid { transform: scale(1.3); }
+.scr-agent .react-flow__handle.ag-port.connectingto:not(.valid) { border-color: var(--danger); }
+.scr-agent .react-flow .gv-zoom {
+  display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: var(--r-lg);
+  border: 1px solid var(--border); border-bottom-width: 2px; background: var(--bg-raised); box-shadow: var(--sh-card);
+}
+.scr-agent .gv-zoom .divider-v { height: 16px; margin: 0 2px; }
+.scr-agent .gv-zoomlbl { min-width: 42px; text-align: center; font-size: var(--text-xs); font-weight: var(--fw-medium); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.scr-agent .ag-start { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; }
+.scr-agent .ag-legend { z-index: 4; }
+.scr-agent .ag-node-title { display: flex; align-items: center; gap: var(--sp-2); }
+.scr-agent .ag-node-title .grow { display: flex; flex-direction: column; font-size: var(--text-sm); }
+.ag-pal-head { padding: var(--sp-2); }
+.ag-pal-list { max-height: min(400px, 60vh); padding: 0 var(--sp-1); }
+.ag-pal-list .menu-item { width: 100%; }
+.ag-pal-list .ag-rail-ic { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--c) 14%, transparent); color: var(--c); }
+.ag-pal-none { padding: var(--sp-3); text-align: center; }
+.ag-pal-foot { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-subtle); }
+
+@container agent (max-width: 860px) {
+  .scr-agent .ag-wide { display: none; }
+  .scr-agent .ag-stats { gap: var(--sp-2); }
+}
+
+/* ── Import ── */
+.scr-import .im-drop { border-style: dashed; }
+.scr-import[data-over] .im-drop { border-color: var(--accent); background: var(--accent-bg); }
+.scr-import .im-safety.is-error { color: var(--danger-text); }

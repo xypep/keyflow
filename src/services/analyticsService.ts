@@ -1,4 +1,5 @@
 import { getDocument, setDocument } from './storage';
+import { dayKey } from '../utils/format';
 
 const MAX_ENTRIES = 1000;
 
@@ -22,27 +23,23 @@ export interface ActionTiming {
   error?: string;
 }
 
-export interface MacroStats {
-  macroId: string;
-  macroName: string;
-  totalRuns: number;
-  successCount: number;
-  errorCount: number;
-  avgDurationMs: number;
-  lastRun: number;
+const listeners = new Set<() => void>();
+
+/** Called after every run. Returns an unsubscribe function. */
+export function onLogsChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
-function loadLogs(): ExecutionLog[] {
+/** All stored runs, the oldest first */
+export function loadLogs(): ExecutionLog[] {
   const logs = getDocument<ExecutionLog[]>('history');
   return Array.isArray(logs) ? [...logs] : [];
 }
 
 function saveLogs(logs: ExecutionLog[]): void {
-  // Keep only last MAX_ENTRIES
-  if (logs.length > MAX_ENTRIES) {
-    logs = logs.slice(-MAX_ENTRIES);
-  }
-  setDocument('history', logs);
+  setDocument('history', logs.slice(-MAX_ENTRIES));
+  listeners.forEach((listener) => listener());
 }
 
 export function logExecution(entry: Omit<ExecutionLog, 'id'>): ExecutionLog {
@@ -56,66 +53,44 @@ export function logExecution(entry: Omit<ExecutionLog, 'id'>): ExecutionLog {
   return log;
 }
 
-export function getExecutionLogs(macroId?: string, limit = 100): ExecutionLog[] {
-  let logs = loadLogs();
-  if (macroId) {
-    logs = logs.filter(l => l.macroId === macroId);
-  }
-  return logs.slice(-limit).reverse();
-}
-
-export function getMacroStats(): MacroStats[] {
-  const logs = loadLogs();
-  const statsMap = new Map<string, MacroStats>();
-
-  for (const log of logs) {
-    let stats = statsMap.get(log.macroId);
-    if (!stats) {
-      stats = {
-        macroId: log.macroId,
-        macroName: log.macroName,
-        totalRuns: 0,
-        successCount: 0,
-        errorCount: 0,
-        avgDurationMs: 0,
-        lastRun: 0,
-      };
-      statsMap.set(log.macroId, stats);
-    }
-
-    stats.totalRuns++;
-    if (log.status === 'success') stats.successCount++;
-    if (log.status === 'error') stats.errorCount++;
-    stats.avgDurationMs = ((stats.avgDurationMs * (stats.totalRuns - 1)) + log.durationMs) / stats.totalRuns;
-    if (log.timestamp > stats.lastRun) stats.lastRun = log.timestamp;
-  }
-
-  return Array.from(statsMap.values()).sort((a, b) => b.totalRuns - a.totalRuns);
-}
-
-export function getExecutionsOverTime(days = 7): { date: string; count: number }[] {
-  const logs = loadLogs();
-  const now = Date.now();
-  const cutoff = now - days * 24 * 60 * 60 * 1000;
-  const daily = new Map<string, number>();
-
+/** Runs per day, today is the last one */
+export function getExecutionsOverTime(logs: ExecutionLog[], days: number, now = Date.now()): { date: string; count: number; failed: number; durationMs: number }[] {
+  const daily = new Map<string, { count: number; failed: number; durationMs: number }>();
+  const day = new Date(now);
+  day.setHours(12, 0, 0, 0);
+  day.setDate(day.getDate() - days + 1);
   for (let d = 0; d < days; d++) {
-    const date = new Date(now - d * 24 * 60 * 60 * 1000);
-    const key = date.toISOString().slice(0, 10);
-    daily.set(key, 0);
+    daily.set(dayKey(day.getTime()), { count: 0, failed: 0, durationMs: 0 });
+    day.setDate(day.getDate() + 1);
   }
-
   for (const log of logs) {
-    if (log.timestamp < cutoff) continue;
-    const key = new Date(log.timestamp).toISOString().slice(0, 10);
-    daily.set(key, (daily.get(key) || 0) + 1);
+    const entry = daily.get(dayKey(log.timestamp));
+    if (!entry) continue;
+    entry.count++;
+    entry.durationMs += log.durationMs;
+    if (log.status === 'error') entry.failed++;
   }
+  return [...daily].map(([date, counts]) => ({ date, ...counts }));
+}
 
-  return Array.from(daily.entries())
-    .map(([date, count]) => ({ date, count }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+/** Share of the runs that did not fail in percent, null without runs. Cancelled runs do not count. */
+export function getSuccessRate(logs: ExecutionLog[]): number | null {
+  const ended = logs.filter((l) => l.status !== 'cancelled');
+  return ended.length ? (ended.filter((l) => l.status === 'success').length / ended.length) * 100 : null;
 }
 
 export function clearLogs(): void {
-  setDocument('history', []);
+  saveLogs([]);
+}
+
+/** How long actions take by type, the slowest first */
+export function profileActions(logs: ExecutionLog[]): { type: string; averageMs: number; maxMs: number; count: number }[] {
+  const byType = new Map<string, { total: number; maxMs: number; count: number }>();
+  for (const { actionType, durationMs } of logs.flatMap((l) => l.actionTimings ?? [])) {
+    const entry = byType.get(actionType) ?? { total: 0, maxMs: 0, count: 0 };
+    byType.set(actionType, { total: entry.total + durationMs, maxMs: Math.max(entry.maxMs, durationMs), count: entry.count + 1 });
+  }
+  return [...byType]
+    .map(([type, { total, maxMs, count }]) => ({ type, averageMs: total / count, maxMs, count }))
+    .sort((a, b) => b.averageMs - a.averageMs);
 }

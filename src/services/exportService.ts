@@ -60,6 +60,9 @@ function findDependencies(macro: Macro, allMacros: Macro[], visited = new Set<st
   return deps
 }
 
+/** How many other macros it starts, also through others */
+export const countDependencies = (macro: Macro, allMacros: Macro[]): number => findDependencies(macro, allMacros).length
+
 function countActions(actions: MacroAction[]): number {
   let count = 0
   for (const action of actions) {

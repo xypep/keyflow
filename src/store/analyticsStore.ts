@@ -1,35 +1,7 @@
-import { create } from 'zustand';
-import { ExecutionLog, MacroStats, getExecutionLogs, getMacroStats, getExecutionsOverTime } from '../services/analyticsService';
+import { create } from 'zustand'
+import { loadLogs, onLogsChanged, type ExecutionLog } from '../services/analyticsService'
 
-interface AnalyticsStore {
-  logs: ExecutionLog[];
-  stats: MacroStats[];
-  dailyCounts: { date: string; count: number }[];
-  filterMacroId: string | null;
-  refresh: () => void;
-  setFilter: (macroId: string | null) => void;
-}
+/** All stored runs, the oldest first. Follows every new run. */
+export const useAnalyticsStore = create<{ logs: ExecutionLog[] }>(() => ({ logs: loadLogs() }))
 
-export const useAnalyticsStore = create<AnalyticsStore>((set, get) => ({
-  logs: [],
-  stats: [],
-  dailyCounts: [],
-  filterMacroId: null,
-
-  refresh: () => {
-    const filter = get().filterMacroId;
-    set({
-      logs: getExecutionLogs(filter || undefined),
-      stats: getMacroStats(),
-      dailyCounts: getExecutionsOverTime(7),
-    });
-  },
-
-  setFilter: (macroId) => {
-    set({ filterMacroId: macroId });
-    const newFilter = macroId;
-    set({
-      logs: getExecutionLogs(newFilter || undefined),
-    });
-  },
-}));
+onLogsChanged(() => useAnalyticsStore.setState({ logs: loadLogs() }))

@@ -1,6 +1,7 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { PathInput } from '../common/PathInput'
+import { inputStyle, labelStyle, selectStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -136,7 +137,7 @@ export function SystemActionConfig({ action, onChange }: ActionConfigProps) {
     case 'restart_computer':
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{padding: '8px 12px', background: '#3d2020', borderRadius: 4, marginBottom: 8, fontSize: 12, color: '#f48771'}}>
+          <div style={{padding: '8px 12px', background: 'var(--danger-bg)', borderRadius: 4, marginBottom: 8, fontSize: 12, color: 'var(--danger-text)'}}>
             ⚠️ This will restart the computer immediately!
           </div>
         </div>
@@ -144,7 +145,7 @@ export function SystemActionConfig({ action, onChange }: ActionConfigProps) {
     case 'shut_down_computer':
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{padding: '8px 12px', background: '#3d2020', borderRadius: 4, marginBottom: 8, fontSize: 12, color: '#f48771'}}>
+          <div style={{padding: '8px 12px', background: 'var(--danger-bg)', borderRadius: 4, marginBottom: 8, fontSize: 12, color: 'var(--danger-text)'}}>
             ⚠️ This will shut down the computer!
           </div>
         </div>
@@ -152,7 +153,7 @@ export function SystemActionConfig({ action, onChange }: ActionConfigProps) {
     case 'log_out':
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{padding: '8px 12px', background: '#3d2020', borderRadius: 4, marginBottom: 8, fontSize: 12, color: '#f48771'}}>
+          <div style={{padding: '8px 12px', background: 'var(--danger-bg)', borderRadius: 4, marginBottom: 8, fontSize: 12, color: 'var(--danger-text)'}}>
             ⚠️ This will log out the current user.
           </div>
         </div>
@@ -160,29 +161,29 @@ export function SystemActionConfig({ action, onChange }: ActionConfigProps) {
     case 'toggle_mute':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Toggle system audio mute/unmute.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Toggle system audio mute/unmute.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'start_screen_saver':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Activate the screen saver.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Activate the screen saver.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'sleep_screen':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Turn off the display.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Turn off the display.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'wake_screen':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Wake the display.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Wake the display.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'set_dark_mode':
@@ -256,22 +257,22 @@ export function SystemActionConfig({ action, onChange }: ActionConfigProps) {
     case 'activate_last_app':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Switch to the previously active application (Alt+Tab).</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Switch to the previously active application (Alt+Tab).</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'activate_next_app':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Cycle to the next application.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Cycle to the next application.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'hide_all_apps':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Minimize all windows (Win+D).</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Minimize all windows (Win+D).</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'quit_all_apps':
@@ -289,29 +290,25 @@ export function SystemActionConfig({ action, onChange }: ActionConfigProps) {
     case 'quit_other_apps':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Quit all applications except the current one.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Quit all applications except the current one.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'hide_other_apps':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Minimize all windows except the current one.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Minimize all windows except the current one.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'show_all_apps':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Restore all minimized windows.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Restore all minimized windows.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     default:
       return null
   }
 }
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle }

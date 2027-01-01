@@ -1,14 +1,17 @@
 import { create } from 'zustand'
 import { getDocument, setDocument } from '../services/storage'
 
-interface Settings {
+export interface Settings {
   // General
   autoLaunch: boolean
   minimizeToTray: boolean
   closeToTray: boolean
 
-  // Development
-  devToolsOpen: boolean
+  // Appearance
+  theme: 'light' | 'dark' | 'system'
+  sidebar: 'expanded' | 'collapsed'
+  density: 'comfortable' | 'compact'
+  reduceMotion: boolean
 
   // Integrations
   telegramBotToken: string
@@ -19,16 +22,29 @@ interface SettingsStore extends Settings {
   resetAll: () => void
 }
 
+/** Minimizing into the tray surprises, so it has to be switched on. */
 const defaults: Settings = {
   autoLaunch: false,
-  minimizeToTray: true,
+  minimizeToTray: false,
   closeToTray: true,
-  devToolsOpen: false,
+  theme: 'system',
+  sidebar: 'expanded',
+  density: 'comfortable',
+  reduceMotion: false,
   telegramBotToken: '',
 }
 
+/** Only what belongs to the settings, older files contain more. */
+function pickSettings(source: Partial<Settings>): Settings {
+  return Object.fromEntries(
+    Object.entries(defaults).map(([key, value]) => [key, source[key as keyof Settings] ?? value]),
+  ) as unknown as Settings
+}
+
+/** Before the redesign minimizing to the tray was stored as on, but did nothing. */
 function loadSettings(): Settings {
-  return { ...defaults, ...getDocument<Partial<Settings>>('settings') }
+  const stored = getDocument<Partial<Settings>>('settings') ?? {}
+  return pickSettings(stored.theme ? stored : { ...stored, minimizeToTray: undefined })
 }
 
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
@@ -36,16 +52,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setSetting: (key, value) => {
     set({ [key]: value } as Partial<SettingsStore>)
-    const state = get()
-    const toSave: Settings = {
-      autoLaunch: state.autoLaunch,
-      minimizeToTray: state.minimizeToTray,
-      closeToTray: state.closeToTray,
-      devToolsOpen: state.devToolsOpen,
-      telegramBotToken: state.telegramBotToken,
-    }
-    setDocument('settings', toSave)
-
+    setDocument('settings', pickSettings(get()))
     if (key === 'autoLaunch') applyAutoLaunch(value as boolean)
   },
 

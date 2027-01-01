@@ -1,5 +1,6 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
+import { infoStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -40,14 +41,3 @@ export function MediaActionConfig({ action, onChange }: ActionConfigProps) {
       return null
   }
 }
-
-const infoStyle: React.CSSProperties = {
-  padding: '8px 12px',
-  background: theme.bgInput,
-  borderRadius: 4,
-  fontSize: 13,
-  color: theme.textBright,
-}
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle }

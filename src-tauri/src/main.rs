@@ -25,6 +25,7 @@ struct KeyFlow {
     events: Arc<EventQueue>,
     storage: Arc<Storage>,
     quitting: AtomicBool,
+    tray: window::TrayBehaviour,
 }
 
 type Shared<'a> = State<'a, KeyFlow>;
@@ -138,6 +139,13 @@ fn get_auto_launch(app: AppHandle) -> Result<bool, String> {
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
 
+/// Whether the buttons of the window hide it in the tray.
+#[tauri::command]
+fn set_tray_behaviour(state: Shared<'_>, on_close: bool, on_minimize: bool) {
+    state.tray.on_close.store(on_close, Ordering::SeqCst);
+    state.tray.on_minimize.store(on_minimize, Ordering::SeqCst);
+}
+
 /// The window has saved everything.
 #[tauri::command]
 fn ready_to_quit(app: AppHandle, state: Shared<'_>) {
@@ -180,7 +188,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             engine_call, next_events, storage_load, storage_read, storage_write,
-            file_dialog, open_external, set_auto_launch, get_auto_launch, ready_to_quit,
+            file_dialog, open_external, set_auto_launch, get_auto_launch, set_tray_behaviour, ready_to_quit,
         ])
         .setup(|app| {
             if std::env::args().any(|a| a == "--quit") {
@@ -198,13 +206,17 @@ fn main() {
             }));
             engine.start();
             let storage = Arc::new(Storage::new(data_dir().ok_or("APPDATA is not set")?));
-            app.manage(KeyFlow { engine, events, storage, quitting: AtomicBool::new(false) });
+            app.manage(KeyFlow { engine, events, storage, quitting: AtomicBool::new(false), tray: window::TrayBehaviour::default() });
             // Not earlier, the page uses the state right away
             window::create(app)?;
             window::create_tray(app.handle(), quit)?;
             Ok(())
         })
-        .on_window_event(window::hide_instead_of_close)
+        .on_window_event(|window, event| {
+            if let Some(state) = window.try_state::<KeyFlow>() {
+                window::on_event(window, event, &state.tray, quit);
+            }
+        })
         .build(tauri::generate_context!())
         .expect("KeyFlow could not start")
         .run(|app, event| {

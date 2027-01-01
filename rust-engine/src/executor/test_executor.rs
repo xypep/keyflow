@@ -131,6 +131,8 @@ fn test_execute_action(
     prompt_state: &Arc<PromptState>,
 ) -> Result<(), ExecError> {
     *index += 1;
+    // The actions inside of this one count on
+    let own_index = *index;
     let action_start = Instant::now();
     let elapsed_from_start = start.elapsed().as_millis() as u64;
 
@@ -139,7 +141,7 @@ fn test_execute_action(
 
     // Emit the "about to execute" event
     events.emit("test_action", json!({
-        "index": *index,
+        "index": own_index,
         "action_id": action.id,
         "action_type": action.action_type,
         "description": description,
@@ -163,7 +165,7 @@ fn test_execute_action(
     match &result {
         Ok(_) => {
             events.emit("test_action_result", json!({
-                "index": *index,
+                "index": own_index,
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "status": "success",
@@ -173,7 +175,7 @@ fn test_execute_action(
         }
         Err(ExecError::Cancelled) => {
             events.emit("test_action_result", json!({
-                "index": *index,
+                "index": own_index,
                 "action_id": action.id,
                 "status": "cancelled",
                 "duration_ms": action_ms,
@@ -181,7 +183,7 @@ fn test_execute_action(
         }
         Err(ExecError::ActionError(e)) => {
             events.emit("test_action_result", json!({
-                "index": *index,
+                "index": own_index,
                 "action_id": action.id,
                 "action_type": action.action_type,
                 "status": "error",
@@ -241,7 +243,7 @@ fn sandbox_dispatch(
             test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state)
         }
         "try_catch" => {
-            match test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state) {
+            match test_execute_action_list(action.try_block(), vars, events, mode, start, index, prompt_state) {
                 Ok(_) => Ok(()),
                 Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
                 Err(ExecError::Break) => Err(ExecError::Break),

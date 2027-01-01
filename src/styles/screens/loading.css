@@ -1,0 +1,127 @@
+/* #/loading: start animation. Timings are documented at the top of loading.js
+   and on #/design → Start animation. */
+.scr-loading {
+  position: relative; flex: 1 1 auto; display: grid; place-items: center; overflow: hidden;
+  background: var(--bg-view); user-select: none; cursor: default;
+}
+html.dark .scr-loading { background: var(--gs-1); }
+
+/* Quiet backdrop: dot grid masked to a soft ellipse + a warm bronze glow behind the mark */
+.scr-loading .ld-grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(var(--gs-5) 1px, transparent 1.2px);
+  background-size: 18px 18px; background-position: center;
+  -webkit-mask-image: radial-gradient(ellipse 420px 320px at 50% 44%, rgb(0 0 0 / 0.9), transparent 75%);
+  mask-image: radial-gradient(ellipse 420px 320px at 50% 44%, rgb(0 0 0 / 0.9), transparent 75%);
+}
+html.dark .scr-loading .ld-grid { background-image: radial-gradient(var(--gs-4) 1px, transparent 1.2px); }
+.scr-loading .ld-glow {
+  position: absolute; left: 50%; top: 50%; width: 440px; height: 440px; margin: -330px 0 0 -220px; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 20%, transparent), color-mix(in oklab, var(--accent) 6%, transparent) 55%, transparent);
+}
+html.dark .scr-loading .ld-glow { background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 16%, transparent), color-mix(in oklab, var(--accent) 4%, transparent) 55%, transparent); }
+
+.scr-loading .ld-center { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: -40px; }
+
+/* Mark: 88px keycap logo on a soft contact shadow that tightens when the face lands */
+.scr-loading .ld-mark { position: relative; width: 88px; height: 88px; margin-bottom: var(--sp-5); }
+.scr-loading .ld-logo, .scr-loading .ld-logo svg { display: block; width: 88px; height: 88px; }
+.scr-loading .ld-logo { position: relative; }
+.scr-loading .ld-shadow {
+  position: absolute; left: 10px; right: 10px; bottom: -6px; height: 14px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(15 15 15 / 0.16), transparent);
+  filter: blur(2px);
+}
+html.dark .scr-loading .ld-shadow { background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), transparent); }
+
+/* Wordmark: letters de-blur in with a 28ms stagger */
+.scr-loading .ld-word {
+  display: flex; font-size: var(--text-2xl); line-height: var(--lh-2xl); font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-display); color: var(--text-1);
+}
+.scr-loading .ld-word > span {
+  display: inline-block; opacity: 0; transform: translateY(6px); filter: blur(4px);
+  transition: opacity 360ms var(--ease-out), transform 420ms var(--ease-out), filter 360ms var(--ease-out);
+  transition-delay: calc(var(--i) * 28ms);
+}
+.scr-loading.is-word .ld-word > span { opacity: 1; transform: none; filter: none; }
+.scr-loading .ld-ver {
+  margin-top: 2px; font-size: var(--text-xs); color: var(--text-4); font-variant-numeric: tabular-nums;
+  opacity: 0; transition: opacity 400ms var(--ease-out) 200ms;
+}
+.scr-loading.is-word .ld-ver { opacity: 1; }
+
+/* Checklist: 3 rows of 30px; the current step sits at the bottom, finished ones climb and fade */
+.scr-loading .ld-list {
+  position: relative; width: 380px; height: 90px; margin-top: var(--sp-8); overflow: hidden;
+  opacity: 0; transition: opacity 240ms var(--ease-out);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0) 26px, rgb(0 0 0) 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0) 26px, rgb(0 0 0) 100%);
+}
+.scr-loading.is-list .ld-list { opacity: 1; }
+.scr-loading .ld-row {
+  position: absolute; left: 0; right: 0; top: 0; height: 30px;
+  display: flex; align-items: center; gap: var(--sp-2_5); padding: 0 var(--sp-1);
+  font-size: var(--text-base); color: var(--text-1); will-change: transform, opacity;
+  transition: transform 300ms var(--ease-drawer), opacity 260ms var(--ease-out);
+}
+.scr-loading .ld-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-medium); }
+.scr-loading .ld-detail {
+  flex-shrink: 0; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-4); letter-spacing: 0;
+  font-variant-numeric: tabular-nums; opacity: 0; transform: translateX(-3px);
+  transition: opacity 200ms var(--ease-out), transform 240ms var(--ease-out);
+}
+.scr-loading .ld-row[data-state="done"] .ld-detail { opacity: 1; transform: none; }
+.scr-loading .ld-row[data-step="ready"] .ld-label { font-weight: var(--fw-semibold); }
+
+/* The check: ring + spinning arc while working → bronze disc pops, tick draws */
+.scr-loading .ld-check { width: 16px; height: 16px; flex-shrink: 0; display: grid; place-items: center; }
+.scr-loading .ld-check svg { width: 16px; height: 16px; overflow: visible; }
+.scr-loading .ld-ring { fill: none; stroke: var(--gs-5); stroke-width: 1.5; }
+.scr-loading .ld-arc {
+  fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 26 100;
+  transform-box: fill-box; transform-origin: center; animation: kf-spin 640ms linear infinite;
+  transition: opacity 120ms var(--ease-out);
+}
+.scr-loading .ld-fill { fill: var(--accent); opacity: 0; transform: scale(0.5); transform-box: fill-box; transform-origin: center; }
+.scr-loading .ld-tick {
+  fill: none; stroke: var(--white); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 10; stroke-dashoffset: 10;
+}
+html.dark .scr-loading .ld-tick { stroke: var(--ac-1); }
+.scr-loading .ld-row[data-state="done"] .ld-arc { opacity: 0; animation-play-state: paused; }
+.scr-loading .ld-row[data-state="done"] .ld-ring { stroke: transparent; transition: stroke 120ms var(--ease-out); }
+.scr-loading .ld-row[data-state="done"] .ld-fill { animation: ld-pop 260ms var(--ease-out) both; }
+.scr-loading .ld-row[data-state="done"] .ld-tick { animation: ld-draw 200ms var(--ease-out) 70ms both; }
+@keyframes ld-pop { 0% { opacity: 0; transform: scale(0.5); } 55% { opacity: 1; transform: scale(1.14); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes ld-draw { from { stroke-dashoffset: 10; } to { stroke-dashoffset: 0; } }
+
+/* Hairline progress under the list */
+.scr-loading .ld-progress {
+  width: 120px; height: 2px; margin-top: var(--sp-4); border-radius: var(--r-full); background: var(--gs-4); overflow: hidden;
+  opacity: 0; transition: opacity 240ms var(--ease-out);
+}
+.scr-loading.is-list .ld-progress { opacity: 1; }
+.scr-loading .ld-progress > span {
+  display: block; height: 100%; background: var(--accent); border-radius: inherit;
+  transform: scaleX(0); transform-origin: left; transition: transform 320ms var(--ease-out);
+}
+
+.scr-loading .ld-hint {
+  position: absolute; bottom: var(--sp-6); left: 0; right: 0; text-align: center;
+  font-size: var(--text-xs); color: var(--text-4); opacity: 0; transition: opacity 400ms var(--ease-out);
+}
+.scr-loading.is-hint .ld-hint { opacity: 1; }
+
+/* Reduced motion: one row at a time, cross-fading in place; no movement anywhere */
+.scr-loading.is-reduced .ld-list { height: 30px; -webkit-mask-image: none; mask-image: none; }
+.scr-loading.is-reduced .ld-row { transition: opacity 160ms ease 70ms; }
+.scr-loading.is-reduced .ld-row[data-gone] { transition: opacity 70ms ease; }
+.scr-loading.is-reduced .ld-word > span { transform: none; filter: none; transition: opacity 200ms ease; }
+.scr-loading.is-reduced .ld-arc { animation: none; stroke-dasharray: 40 100; }
+.scr-loading.is-reduced .ld-row[data-state="done"] .ld-fill { animation: none; opacity: 1; transform: none; }
+.scr-loading.is-reduced .ld-row[data-state="done"] .ld-tick { animation: none; stroke-dashoffset: 0; }
+.scr-loading.is-reduced .ld-detail { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .scr-loading .ld-row, .scr-loading .ld-detail, .scr-loading .ld-progress > span { transition-property: opacity; }
+}

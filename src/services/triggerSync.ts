@@ -71,7 +71,7 @@ export function startTriggerSync(): () => void {
   const sync = async () => {
     if (stopped) return
     const { macros, groups } = useMacroStore.getState()
-    const wanted = activeTriggers(macros, groups)
+    const wanted = activeTriggers(useTriggerStatusStore.getState().paused ? [] : macros, groups)
     const signatures = new Map([...wanted].map(([key, r]) => [key, JSON.stringify([r.type, r.config])]))
     const summary = JSON.stringify([...signatures])
     if (summary === lastWanted) return
@@ -120,10 +120,15 @@ export function startTriggerSync(): () => void {
     timer = setTimeout(enqueue, SYNC_DELAY_MS)
   })
 
+  const unsubscribePause = useTriggerStatusStore.subscribe((state, previous) => {
+    if (state.paused !== previous.paused) enqueue()
+  })
+
   return () => {
     stopped = true
     clearTimeout(timer)
     unsubscribe()
+    unsubscribePause()
   }
 }
 
@@ -141,7 +146,7 @@ export function setupTriggerListener(): () => void {
     const { macro_id, trigger_type } = data as { macro_id?: string; trigger_type?: string }
     const { macros, groups, runningMacroIds } = useMacroStore.getState()
     const macro = macros.find((m) => m.id === macro_id)
-    if (!macro || !isMacroActive(macro, groups)) return
+    if (!macro || useTriggerStatusStore.getState().paused || !isMacroActive(macro, groups)) return
     if (runningMacroIds.includes(macro.id)) {
       console.log(`[TriggerSync] Macro ${macro.id} is still running, trigger ignored`)
       return

@@ -435,7 +435,7 @@ function convertAction(action: MacroAction): string | null {
 
     // ── Try/Catch → Comment wrapper ──
     case 'try_catch': {
-      const tryXml = convertActions(action.thenActions || [])
+      const tryXml = convertActions(action.children?.length ? action.children : action.thenActions || [])
       const catchXml = convertActions(action.elseActions || [])
       // KM doesn't have try/catch — wrap in a Group with comments
       return actionBase('Group', [

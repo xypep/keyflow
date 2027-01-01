@@ -1,6 +1,6 @@
 import { MacroAction } from '../../store/macroStore'
-import { theme } from '../../styles/theme'
 import { PathInput } from '../common/PathInput'
+import { inputStyle, labelStyle, selectStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -8,7 +8,7 @@ interface ActionConfigProps {
 }
 
 const imageBanner = (
-  <div style={{ padding: '8px 12px', background: '#E8F3E8', border: '1px solid #CBE3CB', borderRadius: 4, marginBottom: 8, fontSize: 12, color: '#2E7D32' }}>
+  <div style={{ padding: '8px 12px', background: 'var(--info-bg)', borderRadius: 4, marginBottom: 8, fontSize: 12, color: 'var(--info-text)' }}>
     Image manipulation requires the Rust image crate. Some operations may not be available yet.
   </div>
 )
@@ -507,7 +507,3 @@ export function ImageManipActionConfig({ action, onChange }: ActionConfigProps) 
       return null
   }
 }
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle }

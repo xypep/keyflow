@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useMacroStore, type Macro } from '../store/macroStore'
 import { installFakeEngine } from '../test/fakeEngine'
-import { getExecutionLogs } from './analyticsService'
+import { loadLogs } from './analyticsService'
 import { MAX_CHAIN, setupMacroManagement } from './macroManagement'
 
 const macro = (id: string, name: string, enabled = true): Macro =>
@@ -28,13 +28,13 @@ describe('trigger_macro_by_name', () => {
     expect(started()).toEqual(['b'])
     engine.emit('execution_complete', { macro_id: 'b', success: true })
     await settle()
-    expect(getExecutionLogs()[0]).toMatchObject({ macroId: 'b', triggerType: 'macro', status: 'success' })
+    expect(loadLogs().at(-1)).toMatchObject({ macroId: 'b', triggerType: 'macro', status: 'success' })
   })
 
   it.each([['Gamma', 'no macro named'], ['', 'no macro named'], ['Aus', 'disabled']])('reports "%s"', (macroName, error) => {
     engine.emit('trigger_macro_request', { macro_id: 'a', macroName })
     expect(started()).toEqual([])
-    expect(getExecutionLogs()[0]).toMatchObject({ macroId: 'a', status: 'error', error: expect.stringContaining(error) })
+    expect(loadLogs().at(-1)).toMatchObject({ macroId: 'a', status: 'error', error: expect.stringContaining(error) })
   })
 
   it('does not start a macro that is running', () => {
@@ -54,7 +54,7 @@ describe('trigger_macro_by_name', () => {
       ;[running, other] = [other, running]
     }
     expect(started()).toHaveLength(MAX_CHAIN)
-    expect(getExecutionLogs().some((l) => l.error?.includes('started each other'))).toBe(true)
+    expect(loadLogs().some((l) => l.error?.includes('started each other'))).toBe(true)
   })
 })
 

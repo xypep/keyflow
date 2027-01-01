@@ -1,4 +1,4 @@
-import { theme } from '../../styles/theme'
+import { Button } from '../ui'
 
 type PathMode = 'file' | 'folder' | 'save' | 'program' | 'image'
 
@@ -81,49 +81,9 @@ export function PathInput({
     : 'C:\\path\\to\\file'
 
   return (
-    <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flex: 1, ...style }}>
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder || defaultPlaceholder}
-        style={{
-          flex: 1,
-          background: theme.bgInput,
-          border: `1px solid ${theme.borderLight}`,
-          borderRadius: theme.radius,
-          padding: '4px 8px',
-          color: theme.textBright,
-          fontSize: '13px',
-          minWidth: 0,
-        }}
-      />
-      <button
-        onClick={browse}
-        title="Browse..."
-        style={{
-          padding: '4px 8px',
-          background: theme.bgInput,
-          border: `1px solid ${theme.borderLight}`,
-          borderRadius: theme.radius,
-          color: theme.textDim,
-          fontSize: '12px',
-          cursor: 'pointer',
-          flexShrink: 0,
-          whiteSpace: 'nowrap',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = theme.bgHover
-          e.currentTarget.style.color = theme.textBright
-          e.currentTarget.style.borderColor = theme.accent
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = theme.bgInput
-          e.currentTarget.style.color = theme.textDim
-          e.currentTarget.style.borderColor = theme.borderLight
-        }}
-      >
-        ...
-      </button>
+    <div className="path-input" style={style}>
+      <input className="input" aria-label={label} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder || defaultPlaceholder} />
+      <Button icon="folder" tip="Browse" onClick={() => void browse()} />
     </div>
   )
 }

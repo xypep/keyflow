@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { cloneAction } from '../models/createAction'
 import { getDocument, setDocument } from '../services/storage'
 
 export interface MacroAction {
@@ -27,6 +28,8 @@ export interface Macro {
   name: string
   groupId: string
   enabled: boolean
+  /** Shown first in the library and on the dashboard */
+  pinned?: boolean
   triggers: MacroTrigger[]
   actions: MacroAction[]
   variables: MacroVariable[]
@@ -90,7 +93,9 @@ interface MacroStore {
   setActionStatus: (actionId: string, status: 'pending' | 'running' | 'done' | 'error') => void
   clearActionStatuses: () => void
   copyAction: (action: MacroAction) => void
-  pasteAction: (macroId: string, index?: number) => void
+  /** Insert after another action, at any level, or at the end */
+  insertAction: (macroId: string, action: MacroAction, afterId?: string | null) => void
+  pasteAction: (macroId: string, afterId?: string | null) => void
   duplicateAction: (macroId: string, actionId: string) => void
 
   // Trigger CRUD
@@ -300,16 +305,16 @@ export const useMacroStore = create<MacroStore>((set, get) => ({
       ],
     },
   ],
-  selectedMacroId: 'demo-1',
-  selectedGroupId: 'default',
+  selectedMacroId: null,
+  selectedGroupId: null,
   expandedActionId: null,
   runningMacroIds: [],
   actionStatuses: {},
   copiedAction: null,
   undoStack: [],
   redoStack: [],
-  navStack: ['demo-1'],
-  navIndex: 0,
+  navStack: [],
+  navIndex: -1,
 
   selectMacro: (id) => set((state) => {
     if (id && id !== state.selectedMacroId) {
@@ -512,39 +517,23 @@ export const useMacroStore = create<MacroStore>((set, get) => ({
 
   clearActionStatuses: () => set({ actionStatuses: {} }),
 
-  copyAction: (action) => set({ copiedAction: JSON.parse(JSON.stringify(action)) }),
+  copyAction: (action) => set({ copiedAction: structuredClone(action) }),
 
-  pasteAction: (macroId, index) => {
-    const state = get()
-    if (!state.copiedAction) return
-    const clone = JSON.parse(JSON.stringify(state.copiedAction))
-    // Give new IDs to the clone and all nested children
-    const reId = (a: MacroAction): MacroAction => ({
-      ...a,
-      id: genId(),
-      children: a.children?.map(reId),
-      thenActions: a.thenActions?.map(reId),
-      elseActions: a.elseActions?.map(reId),
-    })
-    const newAction = reId(clone)
-    get().addAction(macroId, newAction, index)
+  insertAction: (macroId, action, afterId) => {
+    const actions = get().macros.find((m) => m.id === macroId)?.actions ?? []
+    const after = afterId ? findActionDeep(actions, afterId)?.location : undefined
+    if (after) get().addActionToContainer(macroId, action, after.containerId, after.slot, after.index + 1)
+    else get().addAction(macroId, action)
+  },
+
+  pasteAction: (macroId, afterId) => {
+    const { copiedAction } = get()
+    if (copiedAction) get().insertAction(macroId, cloneAction(copiedAction), afterId)
   },
 
   duplicateAction: (macroId, actionId) => {
-    const state = get()
-    const macro = state.macros.find((m) => m.id === macroId)
-    if (!macro) return
-    const idx = macro.actions.findIndex((a) => a.id === actionId)
-    if (idx === -1) return
-    const clone = JSON.parse(JSON.stringify(macro.actions[idx]))
-    const reId = (a: MacroAction): MacroAction => ({
-      ...a,
-      id: genId(),
-      children: a.children?.map(reId),
-      thenActions: a.thenActions?.map(reId),
-      elseActions: a.elseActions?.map(reId),
-    })
-    get().addAction(macroId, reId(clone), idx + 1)
+    const found = findActionDeep(get().macros.find((m) => m.id === macroId)?.actions ?? [], actionId)
+    if (found) get().insertAction(macroId, cloneAction(found.action), actionId)
   },
 
   addTrigger: (macroId, trigger) => set((state) => ({

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useMacroStore, type Macro } from '../store/macroStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { installFakeEngine } from '../test/fakeEngine'
-import { getExecutionLogs } from './analyticsService'
+import { loadLogs } from './analyticsService'
 import { buildMacroPayload, cancelMacro, runMacro } from './macroRunner'
 import { setupTriggerListener } from './triggerSync'
 
@@ -34,7 +34,7 @@ describe('runMacro', () => {
     expect(await run).toEqual({ status: 'success' })
     expect(useMacroStore.getState().runningMacroIds).toEqual([])
     expect(engine.handlers.size).toBe(0)
-    expect(getExecutionLogs()[0]).toMatchObject({
+    expect(loadLogs().at(-1)).toMatchObject({
       macroId: 'm', status: 'success', triggerType: 'manual', actionTimings: [{ actionId: 'a', status: 'success' }],
     })
   })
@@ -55,7 +55,7 @@ describe('runMacro', () => {
     const run = runMacro(macro, 'manual')
     engine.emit('execution_complete', data)
     expect(await run).toEqual(expected)
-    expect(getExecutionLogs()[0].status).toBe(status)
+    expect(loadLogs().at(-1)?.status).toBe(status)
   })
 
   it('ends when the engine refuses the macro', async () => {

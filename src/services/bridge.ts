@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { KeyFlowAPI, KeyFlowDialog } from '../types/keyflow'
 
 type Handler = (event: string, data: unknown) => void
@@ -40,6 +41,8 @@ export function installBridge(): void {
   const dialog = (kind: 'openFile' | 'openFolder' | 'saveFile', options?: Parameters<KeyFlowDialog['openFile']>[0]) =>
     call<{ cancelled: boolean; path: string }>('file_dialog', { kind, options })
 
+  const appWindow = getCurrentWindow()
+
   const api: KeyFlowAPI = {
     engine: {
       call: (method, params) => call('engine_call', { method, params }),
@@ -70,6 +73,13 @@ export function installBridge(): void {
       setAutoLaunch: (enabled) => call('set_auto_launch', { enabled }),
       getAutoLaunch: () => call('get_auto_launch'),
       openExternal: (url) => call('open_external', { url }),
+    },
+    window: {
+      minimize: () => appWindow.minimize(),
+      toggleMaximize: () => appWindow.toggleMaximize(),
+      close: () => appWindow.close(),
+      isMaximized: () => appWindow.isMaximized(),
+      setTrayBehaviour: (onClose, onMinimize) => call('set_tray_behaviour', { onClose, onMinimize }),
     },
   }
   window.keyflow = api

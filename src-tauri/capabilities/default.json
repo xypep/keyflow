@@ -1,1 +1,13 @@
-{ "identifier": "default", "description": "The page only uses the commands of the app itself", "windows": ["main"], "permissions": [] }
+{
+  "identifier": "default",
+  "description": "Besides the commands of the app the page only moves and closes its own window",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
+}

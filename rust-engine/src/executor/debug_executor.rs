@@ -307,7 +307,7 @@ fn debug_control_flow(
             Ok(())
         }
         "try_catch" => {
-            match debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state) {
+            match debug_action_list(action.try_block(), vars, events, debug_state, continuing, prompt_state) {
                 Ok(_) => Ok(()),
                 Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
                 Err(ExecError::Break) => Err(ExecError::Break),

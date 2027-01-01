@@ -339,7 +339,7 @@ export interface ForEachParams {
   variable: string // variable to hold current item
 }
 
-export interface TryCatchParams { /* no params — children = try block, elseActions = catch block */ }
+export interface TryCatchParams { /* no params — thenActions = try block (children in older macros), elseActions = catch block */ }
 
 export interface ExecuteMacroParams {
   macroName: string
@@ -604,7 +604,7 @@ export const ACTION_REGISTRY: ActionMeta[] = [
   // Import error placeholder (not user-selectable, created by importers)
   { type: 'import_error', name: 'Unsupported Action', category: 'control_flow', description: 'Placeholder for an unsupported imported action', defaultParams: { originalType: '', originalSource: '', message: '' } },
   // Neural Network
-  { type: 'activate_neural_network', name: 'Activate Neural Network', category: 'execute', description: 'Enables the NN Neural Network agent editor in Graph view', defaultParams: {} },
+  { type: 'activate_neural_network', name: 'Activate Neural Network', category: 'execute', description: 'Not needed any more: agents have a page of their own. A macro fails at this action', defaultParams: {} },
 ]
 
 // ─── Helpers ─────────────────────────────────────────────────
@@ -613,111 +613,6 @@ export function getActionMeta(type: ActionType): ActionMeta | undefined {
   return ACTION_REGISTRY.find((a) => a.type === type)
 }
 
-export function getActionsByCategory(category: ActionCategory): ActionMeta[] {
-  return ACTION_REGISTRY.filter((a) => a.category === category)
-}
+/** What can be added. The agent has a page of its own now, the engine never knew the action for it. */
+export const AVAILABLE_ACTIONS = ACTION_REGISTRY.filter((a) => a.type !== 'activate_neural_network')
 
-// Keyboard Maestro-flavoured action colours: saturated, mid-luminance bases
-// that read well as glossy gradient tile headers with white text.
-const CATEGORY_COLORS: Record<ActionCategory, string> = {
-  clipboard: '#2BA9BE',    // teal
-  interface: '#3E86C9',    // blue
-  control_flow: '#549C4C', // green
-  execute: '#C7912E',      // ochre / gold
-  file: '#D9772E',         // orange
-  system: '#5887B0',       // steel blue
-  notification: '#D7A12C', // amber
-  variable: '#79A23F',     // olive green
-  web: '#2E9E80',          // sea green
-  text: '#7C8A9C',         // slate
-  prompt: '#9460C4',       // violet
-  image: '#D96A4A',        // coral
-  window: '#4596CE',       // sky
-  media: '#CE5C97',        // magenta-pink
-  browser: '#469A5E',      // green
-  image_manip: '#C58A2E',  // amber-brown
-  telegram: '#2FA0D6',     // telegram blue
-}
-
-export function getCategoryColor(category: ActionCategory): string {
-  return CATEGORY_COLORS[category] || '#8A8A90'
-}
-
-// ─── Colour utilities (for glossy KM action tiles) ───────────
-
-/** Lighten (positive) or darken (negative) a hex colour by a percentage (0–100). */
-export function shade(hex: string, percent: number): string {
-  const n = hex.replace('#', '')
-  const full = n.length === 3 ? n.split('').map((c) => c + c).join('') : n
-  const num = parseInt(full, 16)
-  const amt = Math.round(2.55 * percent)
-  const clamp = (v: number) => Math.max(0, Math.min(255, v))
-  const r = clamp((num >> 16) + amt)
-  const g = clamp(((num >> 8) & 0xff) + amt)
-  const b = clamp((num & 0xff) + amt)
-  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)
-}
-
-/** Pick black or white text for best contrast on a given background colour. */
-export function idealTextColor(hex: string): string {
-  const n = hex.replace('#', '')
-  const full = n.length === 3 ? n.split('').map((c) => c + c).join('') : n
-  const num = parseInt(full, 16)
-  const r = (num >> 16) & 0xff
-  const g = (num >> 8) & 0xff
-  const b = num & 0xff
-  // Perceived luminance (sRGB)
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  return lum > 0.62 ? '#1a1a1a' : '#ffffff'
-}
-
-/** Glossy vertical gradient used for KM action tile headers. */
-export function tileGradient(base: string): string {
-  return `linear-gradient(180deg, ${shade(base, 12)} 0%, ${base} 52%, ${shade(base, -7)} 100%)`
-}
-
-export function getCategoryLabel(category: ActionCategory): string {
-  switch (category) {
-    case 'clipboard': return 'Clipboard'
-    case 'interface': return 'Interface Control'
-    case 'control_flow': return 'Control Flow'
-    case 'execute': return 'Execute'
-    case 'file': return 'File'
-    case 'system': return 'System'
-    case 'notification': return 'Notification'
-    case 'variable': return 'Variable'
-    case 'web': return 'Web'
-    case 'text': return 'Text'
-    case 'prompt': return 'Prompt'
-    case 'image': return 'Image / Screen'
-    case 'window': return 'Window'
-    case 'media': return 'Media'
-    case 'browser': return 'Browser'
-    case 'image_manip': return 'Image Manipulation'
-    case 'telegram': return 'Telegram'
-  }
-}
-
-const CATEGORY_ICONS: Record<ActionCategory, string> = {
-  clipboard: '📋',
-  interface: '⌨',
-  control_flow: '⤵',
-  execute: '▶',
-  file: '📁',
-  system: '⚙',
-  notification: '🔔',
-  variable: '$',
-  web: '🌐',
-  text: 'T',
-  prompt: '?',
-  image: '🖼',
-  window: '⬜',
-  media: '♪',
-  browser: '⊕',
-  image_manip: '✂',
-  telegram: '✈',
-}
-
-export function getCategoryIcon(category: ActionCategory): string {
-  return CATEGORY_ICONS[category] || '•'
-}

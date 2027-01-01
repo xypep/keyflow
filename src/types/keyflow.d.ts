@@ -19,6 +19,16 @@ export interface KeyFlowApp {
   openExternal: (url: string) => Promise<void>
 }
 
+/** The window has no frame of its own, the page draws the buttons. */
+export interface KeyFlowWindow {
+  minimize: () => Promise<void>
+  toggleMaximize: () => Promise<void>
+  close: () => Promise<void>
+  isMaximized: () => Promise<boolean>
+  /** Whether these buttons hide the window in the tray */
+  setTrayBehaviour: (onClose: boolean, onMinimize: boolean) => Promise<void>
+}
+
 export interface KeyFlowDialog {
   openFile: (options?: {
     title?: string
@@ -42,6 +52,7 @@ export interface KeyFlowAPI {
   storage: KeyFlowStorage
   dialog: KeyFlowDialog
   app: KeyFlowApp
+  window: KeyFlowWindow
 }
 
 declare global {

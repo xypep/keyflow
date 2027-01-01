@@ -1,5 +1,6 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
+import { labelStyle, numInputStyle, selectStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -39,7 +40,7 @@ function TypeKeystrokeConfig({ action, onChange }: ActionConfigProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Keystroke:</label>
+      <label style={labelStyle}>Keystroke:</label>
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
         {['ctrl', 'alt', 'shift', 'win'].map((mod) => (
           <button
@@ -87,7 +88,7 @@ function TypeTextConfig({ action, onChange }: ActionConfigProps) {
   const isPaste = action.type === 'insert_text_by_pasting'
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>
+      <label style={labelStyle}>
         {isPaste ? 'Text to insert (via clipboard paste):' : 'Text to type:'}
       </label>
       <textarea
@@ -121,7 +122,7 @@ function MoveClickMouseConfig({ action, onChange }: ActionConfigProps) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>X</label>
+          <label style={labelStyle}>X</label>
           <input
             type="number"
             value={(action.params.x as number) || 0}
@@ -130,7 +131,7 @@ function MoveClickMouseConfig({ action, onChange }: ActionConfigProps) {
           />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Y</label>
+          <label style={labelStyle}>Y</label>
           <input
             type="number"
             value={(action.params.y as number) || 0}
@@ -139,7 +140,7 @@ function MoveClickMouseConfig({ action, onChange }: ActionConfigProps) {
           />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Button</label>
+          <label style={labelStyle}>Button</label>
           <select
             value={(action.params.button as string) || 'left'}
             onChange={(e) => onChange({ button: e.target.value })}
@@ -151,7 +152,7 @@ function MoveClickMouseConfig({ action, onChange }: ActionConfigProps) {
           </select>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Click</label>
+          <label style={labelStyle}>Click</label>
           <select
             value={(action.params.clickType as string) || 'single'}
             onChange={(e) => onChange({ clickType: e.target.value })}
@@ -179,7 +180,7 @@ function PressButtonConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Button</label>
+        <label style={labelStyle}>Button</label>
         <select
           value={(action.params.button as string) || 'left'}
           onChange={(e) => onChange({ button: e.target.value })}
@@ -191,7 +192,7 @@ function PressButtonConfig({ action, onChange }: ActionConfigProps) {
         </select>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Action</label>
+        <label style={labelStyle}>Action</label>
         <select
           value={(action.params.action as string) || 'down'}
           onChange={(e) => onChange({ action: e.target.value })}
@@ -209,7 +210,7 @@ function ScrollWheelConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Direction</label>
+        <label style={labelStyle}>Direction</label>
         <select
           value={(action.params.direction as string) || 'down'}
           onChange={(e) => onChange({ direction: e.target.value })}
@@ -220,7 +221,7 @@ function ScrollWheelConfig({ action, onChange }: ActionConfigProps) {
         </select>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <label style={{ fontSize: '11px', color: theme.textDim }}>Lines</label>
+        <label style={labelStyle}>Lines</label>
         <input
           type="number"
           min={1}
@@ -239,7 +240,7 @@ function PauseConfig({ action, onChange }: ActionConfigProps) {
 
   return (
     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Wait for</label>
+      <label style={labelStyle}>Wait for</label>
       <input
         type="number"
         min={0}
@@ -254,24 +255,4 @@ function PauseConfig({ action, onChange }: ActionConfigProps) {
       </span>
     </div>
   )
-}
-
-const numInputStyle: React.CSSProperties = {
-  width: '70px',
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '4px 8px',
-  color: theme.textBright,
-  fontSize: '13px',
-  fontFamily: 'Consolas, monospace',
-}
-
-const selectStyle: React.CSSProperties = {
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '4px 8px',
-  color: theme.textBright,
-  fontSize: '13px',
 }

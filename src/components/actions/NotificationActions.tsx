@@ -1,5 +1,5 @@
 import { MacroAction } from '../../store/macroStore'
-import { theme } from '../../styles/theme'
+import { inputStyle, labelStyle, textareaStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -98,7 +98,3 @@ export function NotificationActionConfig({ action, onChange }: ActionConfigProps
       return null
   }
 }
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const textareaStyle: React.CSSProperties = { ...inputStyle, fontFamily: 'Consolas, monospace', resize: 'vertical' as const, minHeight: '50px', padding: '8px' }

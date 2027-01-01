@@ -2,6 +2,7 @@ import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { ClipboardFilter } from '../../models/action'
 import { PathInput } from '../common/PathInput'
+import { inputStyle, labelStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -25,21 +26,21 @@ export function ClipboardActionConfig({ action, onChange }: ActionConfigProps) {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <label style={{ fontSize: '11px', color: theme.textDim }}>Search:</label>
+            <label style={labelStyle}>Search:</label>
             <input
               value={(action.params?.search as string) ?? ''}
               onChange={(e) => onChange({ ...action.params, search: e.target.value })}
               placeholder="Find text..."
-              style={{ background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px', flex: 1 }}
+              style={{ ...inputStyle, flex: 1 }}
             />
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <label style={{ fontSize: '11px', color: theme.textDim }}>Replace:</label>
+            <label style={labelStyle}>Replace:</label>
             <input
               value={(action.params?.replace as string) ?? ''}
               onChange={(e) => onChange({ ...action.params, replace: e.target.value })}
               placeholder="Replace with..."
-              style={{ background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px', flex: 1 }}
+              style={{ ...inputStyle, flex: 1 }}
             />
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: theme.textDim, cursor: 'pointer' }}>
@@ -56,34 +57,34 @@ export function ClipboardActionConfig({ action, onChange }: ActionConfigProps) {
     case 'remove_clipboard_flavors':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Strip formatting and keep only plain text.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Strip formatting and keep only plain text.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'display_clipboard':
       return (
         <div style={{padding: 8}}>
-          <p style={{color: '#ccc', fontSize: 13, margin: 0}}>Display the current clipboard contents.</p>
-          <p style={{color: '#888', fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
+          <p style={{color: theme.text, fontSize: 13, margin: 0}}>Display the current clipboard contents.</p>
+          <p style={{color: theme.textDim, fontSize: 12, margin: '4px 0 0'}}>No configuration needed.</p>
         </div>
       )
     case 'set_clipboard_to_past':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Clipboard history index (0 = most recent):</label>
+          <label style={labelStyle}>Clipboard history index (0 = most recent):</label>
           <input
             type="number"
             value={(action.params?.index as number) ?? 0}
             onChange={(e) => onChange({ ...action.params, index: parseInt(e.target.value) || 0 })}
             min={0}
-            style={{ background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px', width: '80px' }}
+            style={{ ...inputStyle, width: '80px' }}
           />
         </div>
       )
     case 'set_clipboard_to_image':
       return (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '11px', color: theme.textDim }}>Path to image file:</label>
+          <label style={labelStyle}>Path to image file:</label>
           <PathInput
             value={(action.params?.imagePath as string) ?? ''}
             onChange={(imagePath) => onChange({ ...action.params, imagePath })}
@@ -112,7 +113,7 @@ function NoParamsConfig({ action }: { action: MacroAction }) {
 function SetClipboardTextConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Text to set on clipboard:</label>
+      <label style={labelStyle}>Text to set on clipboard:</label>
       <textarea
         value={(action.params.text as string) || ''}
         onChange={(e) => onChange({ text: e.target.value })}
@@ -148,7 +149,7 @@ const FILTER_OPTIONS: { value: ClipboardFilter; label: string }[] = [
 function FilterClipboardConfig({ action, onChange }: ActionConfigProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>Filter type:</label>
+      <label style={labelStyle}>Filter type:</label>
       <select
         value={(action.params.filter as string) || 'uppercase'}
         onChange={(e) => onChange({ filter: e.target.value })}
@@ -173,7 +174,7 @@ function NamedClipboardConfig({ action, onChange }: ActionConfigProps) {
   const isSave = action.type === 'named_clipboard_save'
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '11px', color: theme.textDim }}>
+      <label style={labelStyle}>
         {isSave ? 'Save clipboard to named slot:' : 'Restore clipboard from named slot:'}
       </label>
       <input

@@ -43,6 +43,13 @@ pub struct Action {
     pub else_actions: Vec<Action>,
 }
 
+impl Action {
+    /// The editor keeps the try block in `thenActions`, older macros in `children`.
+    pub fn try_block(&self) -> &[Action] {
+        if self.children.is_empty() { &self.then_actions } else { &self.children }
+    }
+}
+
 /// The full macro definition received for execution
 #[derive(Debug, Deserialize)]
 pub struct MacroDefinition {
@@ -414,7 +421,7 @@ fn run_action(
 
         "try_catch" => {
             eprintln!("[ControlFlow] Try/Catch block");
-            match execute_action_list(&action.children, vars, events, prompt_state) {
+            match execute_action_list(action.try_block(), vars, events, prompt_state) {
                 Ok(_) => Ok(()),
                 Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
                 Err(ExecError::Break) => Err(ExecError::Break),

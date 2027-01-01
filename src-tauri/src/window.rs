@@ -1,9 +1,22 @@
-//! The main window and its tray icon. Closing the window only hides it, the
+//! The main window and its tray icon. While the window is hidden in the tray, the
 //! triggers keep working.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Manager, WebviewWindowBuilder, Window, WindowEvent};
+
+/// Which buttons of the window hide it in the tray. The page sends the user's settings.
+pub struct TrayBehaviour {
+    pub on_close: AtomicBool,
+    pub on_minimize: AtomicBool,
+}
+
+impl Default for TrayBehaviour {
+    fn default() -> Self {
+        Self { on_close: AtomicBool::new(true), on_minimize: AtomicBool::new(false) }
+    }
+}
 
 /// The window as described in `tauri.conf.json`
 pub fn create(app: &App) -> tauri::Result<()> {
@@ -22,15 +35,25 @@ pub fn show(app: &AppHandle) {
 
 fn toggle(app: &AppHandle) {
     match app.get_webview_window("main") {
-        Some(window) if window.is_visible().unwrap_or(false) => { let _ = window.hide(); }
+        Some(window) if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) => { let _ = window.hide(); }
         _ => show(app),
     }
 }
 
-pub fn hide_instead_of_close(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        api.prevent_close();
-        let _ = window.hide();
+pub fn on_event(window: &Window, event: &WindowEvent, tray: &TrayBehaviour, quit: fn(&AppHandle)) {
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            if tray.on_close.load(Ordering::SeqCst) {
+                let _ = window.hide();
+            } else {
+                quit(window.app_handle());
+            }
+        }
+        WindowEvent::Resized(_) if tray.on_minimize.load(Ordering::SeqCst) && window.is_minimized().unwrap_or(false) => {
+            let _ = window.hide();
+        }
+        _ => {}
     }
 }
 

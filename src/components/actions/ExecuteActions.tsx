@@ -1,6 +1,7 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { PathInput } from '../common/PathInput'
+import { codeStyle, inputStyle, labelStyle, selectStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -103,21 +104,4 @@ export function ExecuteActionConfig({ action, onChange }: ActionConfigProps) {
     default:
       return null
   }
-}
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle, cursor: 'pointer' }
-const codeStyle: React.CSSProperties = {
-  background: theme.bgInput,
-  border: `1px solid ${theme.borderLight}`,
-  borderRadius: theme.radius,
-  padding: '8px',
-  color: theme.textBright,
-  fontSize: '12px',
-  fontFamily: 'Consolas, "Courier New", monospace',
-  resize: 'vertical' as const,
-  minHeight: '120px',
-  lineHeight: '1.5',
-  tabSize: 2,
 }

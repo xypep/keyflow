@@ -50,7 +50,7 @@ impl Engine {
             trigger_manager: Arc::new(Mutex::new(TriggerManager::new())),
             debug_state: Arc::new(DebugState::new()),
             prompt_state: Arc::new(PromptState::new()),
-            recorder_state: Arc::new(RecorderState::new()),
+            recorder_state: Arc::new(RecorderState::default()),
             agent_state: Arc::new(AgentState::new()),
             runs: RunRegistry::new(),
         }

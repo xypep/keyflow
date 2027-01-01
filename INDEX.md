@@ -28,21 +28,18 @@ Windows-Automation-Tool im Stil von Keyboard Maestro / Power Automate:
 keyflow/
 ├── src-tauri/           App: Fenster, Tray, Commands, Ereignis-Warteschlange, Speicherung, Übernahme der Electron-Daten
 ├── src/                 React-Renderer
+│   ├── pages/           Eine Datei je Ansicht: Dashboard, Macros, Editor, Agent, Insights, Testfenster, Recorder, Templates, Import, Settings, Startanimation
 │   ├── components/
-│   │   ├── actions/     Config-UIs je Action-Kategorie (18 Dateien)
-│   │   ├── layout/      Sidebar, Groups/Macro-Spalten, Editor, TriggerConfig, VariablesPanel
-│   │   ├── workflow/    SequentialView, NodeGraphView, NN-Nodes, NodePalette, AgentToolbar
-│   │   ├── testwindow/  Test-Modus (Action-Feed, Vergleichsansicht)
-│   │   ├── debugger/    DebugToolbar, VariableInspector
-│   │   ├── recorder/    Makro-Recorder UI
-│   │   ├── dashboard/   Ausführungs-Log, Usage-Charts, Profiler
-│   │   ├── history/     Snapshots + Diff
-│   │   ├── templates/   Template-Browser
-│   │   ├── settings/    Settings
-│   │   └── common/      Dialoge (Import/Export/Prompt), ActionPicker, Logo …
-│   ├── models/action.ts Zentrale Action-Definitionen (170 Typen)
-│   ├── store/           Zustand-Stores (macro, agent, debug, test, settings, analytics, clipboard)
-│   └── services/        Import (KM, Power Automate, KF v1), Export, Templates, Snapshots, Analytics
+│   │   ├── ui/          Grundbausteine des Designs: Buttons, Felder, Menüs, Dialoge, Icons
+│   │   ├── shell/       Titelleiste, Seitenleiste, Befehlspalette
+│   │   ├── editor/      Action-Liste, Graph, Action-Auswahl, Panels für Trigger, Variablen und Verlauf
+│   │   ├── actions/     Config-UIs je Action-Kategorie
+│   │   └── common/      Prompt-Dialog, Speicherhinweis, Pfad-Eingabe
+│   ├── styles/          `base.css` (Design-Tokens und Bausteine aus `design/`), `screens/` je Ansicht, `app.css` (Ergänzungen)
+│   ├── models/          Actions (170 Typen, `action.ts`), Trigger, Seiten, Zustand der Makros
+│   ├── store/           Zustand-Stores
+│   └── services/        Engine-Anbindung, Import (KM, Power Automate, KF v1), Export, Templates, Snapshots, Analytics
+├── design/              Design-Vorgabe als klickbares Mockup (nur Referenz)
 ├── rust-engine/src/
 │   ├── executor/        Makro-Ausführung (+ Debug- & Test-Executor), Action-Handler
 │   ├── input/           Keyboard/Mouse via SendInput
@@ -64,7 +61,7 @@ keyflow/
 | Makro-Verwaltung | Gruppen, Makros, Editor, Persistenz als JSON in `%APPDATA%\KeyFlow` |
 | Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Telegram, OCR, Image-Match |
 | Triggers (⚠️ nur Hotkey feuert, siehe [`REVIEW.md`](REVIEW.md) B1) | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String |
-| Tools | Debugger (Step/Continue), Test-Window, Recorder, Dashboard/Analytics, Snapshots/Diff |
+| Tools | Debugger (Step/Continue), Testfenster, Recorder, Dashboard, Insights (Nutzung, Protokoll, Profiler), Snapshots/Diff |
 | Import/Export | Keyboard Maestro (Import + Export), Power Automate, KeyFlow v1 |
 | NN-Agent | Graph-Editor, Property-Panel, Agent-Toolbar, Rust-NN-Engine, Templates (u. a. Cookie Clicker), RPCs `start/pause/resume/reset_agent`, `save/load_weights` |
 
@@ -86,7 +83,6 @@ keyflow/
 | Feature | Quelle | Status |
 |---|---|---|
 | **Background Desktop** (Virtual Desktops, `InputContext`, 7 `vdesktop_*`-Actions, Live-Preview) | `docs/superpowers/specs/2026-03-16-background-desktop-design.md` | Nur Feld `execution_target` in `executor/mod.rs:51`; Modul `virtual_desktop/`, Actions, UI fehlen |
-| Action `activate_neural_network` im Executor | `src/models/action.ts` | UI kennt sie, Engine liefert `Unknown action type` |
 | README / Setup-Anleitung | – | nicht vorhanden |
 | Tests (Unit/Integration) | – | keine |
 | CI / Build-Pipeline | – | keine |

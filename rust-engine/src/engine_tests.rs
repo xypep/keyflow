@@ -116,6 +116,26 @@ fn cancel_ends_pauses_loops_and_prompts() {
 }
 
 #[test]
+fn try_block_runs_from_then_actions_and_from_children() {
+    for slot in ["thenActions", "children"] {
+        let (good, bad) = (json!({ "id": "good", "type": "comment", "params": {} }), json!({ "id": "bad", "type": "no_such_action", "params": {} }));
+        let mut action = json!({ "id": "t", "type": "try_catch", "params": {}, "elseActions": [{ "id": "caught", "type": "comment", "params": {} }] });
+        action[slot] = json!([good, bad]);
+        for method in ["execute_macro", "test_macro"] {
+            let test = Test::new();
+            test.start(method, slot, json!([action]));
+            let (started, done) = if method == "execute_macro" { ("action_started", "execution_complete") } else { ("test_action", "test_finished") };
+            test.event(done);
+            let events = test.output.0.0.lock().unwrap();
+            let ids: Vec<_> = events.iter().filter(|e| e["event"] == started).map(|e| e["data"]["action_id"].as_str().unwrap()).collect();
+            // A dry run only simulates the actions, so nothing fails there
+            let expected: &[&str] = if method == "execute_macro" { &["t", "good", "bad", "caught"] } else { &["t", "good", "bad"] };
+            assert_eq!(ids, expected, "{method} with {slot}");
+        }
+    }
+}
+
+#[test]
 fn emergency_stop_ends_everything() {
     let test = Test::new();
     test.start("execute_macro", "a", json!([pause()]));
@@ -215,4 +235,24 @@ fn triggers_can_be_removed_one_by_one() {
     test.call("unregister_triggers", json!({ "macro_id": "m" })).unwrap();
     test.call("clear_triggers", json!({})).unwrap();
     assert!(test.call("unregister_triggers", json!({})).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn recorder_records_each_key_once() {
+    use crate::input::keyboard::send_keystroke;
+    if !crate::test_desktop::available() {
+        return;
+    }
+    let test = Test::new();
+    // The second recording must not be doubled by what is left of the first
+    for round in 1..=3 {
+        test.call("start_recording", json!({})).unwrap();
+        for key in "HALLO".bytes() {
+            send_keystroke(key as u16, &[]).unwrap();
+        }
+        let actions = test.call("stop_recording", json!({})).unwrap()["actions"].clone();
+        let text: String = actions.as_array().unwrap().iter().filter_map(|a| a["params"]["text"].as_str()).collect();
+        assert_eq!(text, "hallo", "recording {round}: {actions}");
+    }
 }

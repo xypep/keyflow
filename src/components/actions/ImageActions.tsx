@@ -1,6 +1,7 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { PathInput } from '../common/PathInput'
+import { inputStyle, labelStyle, selectStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -56,7 +57,7 @@ export function ImageActionConfig({ action, onChange }: ActionConfigProps) {
               onChange={(e) => onChange({ threshold: parseFloat(e.target.value) })}
               style={{ width: '120px' }}
             />
-            <span style={{ fontSize: '11px', color: theme.textDim }}>
+            <span style={labelStyle}>
               {((action.params.threshold as number) || 0.9).toFixed(2)}
             </span>
           </div>
@@ -201,7 +202,3 @@ export function ImageActionConfig({ action, onChange }: ActionConfigProps) {
       return null
   }
 }
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle, cursor: 'pointer' }

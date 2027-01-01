@@ -1,6 +1,7 @@
 import { MacroAction } from '../../store/macroStore'
 import { theme } from '../../styles/theme'
 import { PathInput } from '../common/PathInput'
+import { inputStyle, labelStyle, selectStyle, textareaStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -219,7 +220,7 @@ export function FileActionConfig({ action, onChange }: ActionConfigProps) {
     case 'recursive_delete':
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{padding: '8px 12px', background: '#3d2020', borderRadius: 4, marginBottom: 8, fontSize: 12, color: '#f48771'}}>
+          <div style={{padding: '8px 12px', background: 'var(--danger-bg)', borderRadius: 4, marginBottom: 8, fontSize: 12, color: 'var(--danger-text)'}}>
             This will permanently delete the folder and all its contents!
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -269,8 +270,3 @@ export function FileActionConfig({ action, onChange }: ActionConfigProps) {
       return null
   }
 }
-
-const labelStyle: React.CSSProperties = { fontSize: '11px', color: theme.textDim }
-const inputStyle: React.CSSProperties = { background: theme.bgInput, border: `1px solid ${theme.borderLight}`, borderRadius: theme.radius, padding: '4px 8px', color: theme.textBright, fontSize: '13px' }
-const selectStyle: React.CSSProperties = { ...inputStyle }
-const textareaStyle: React.CSSProperties = { ...inputStyle, fontFamily: 'Consolas, monospace', resize: 'vertical' as const, minHeight: '50px', padding: '8px' }

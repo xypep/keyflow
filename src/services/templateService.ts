@@ -5,7 +5,9 @@
  */
 
 import { v4 as uuid } from 'uuid'
+import { cloneAction, newActionId } from '../models/createAction'
 import type { MacroAction, MacroTrigger, MacroVariable } from '../store/macroStore'
+import { addImportedMacros } from './importFile'
 
 export interface Template {
   id: string
@@ -46,7 +48,7 @@ export const templates: Template[] = [
       act('set_clipboard_text', { text: 'Thank you for reaching out! I will get back to you within 24 hours.' }),
       act('paste', {}),
     ],
-    triggers: [{ id: uuid(), type: 'typed_string', enabled: true, config: { text: ';ty' } }],
+    triggers: [{ id: uuid(), type: 'typed_string', enabled: true, config: { string: ';ty' } }],
     variables: [],
   },
   {
@@ -88,7 +90,7 @@ export const templates: Template[] = [
       }),
       act('paste', {}),
     ],
-    triggers: [{ id: uuid(), type: 'typed_string', enabled: true, config: { text: ';lorem' } }],
+    triggers: [{ id: uuid(), type: 'typed_string', enabled: true, config: { string: ';lorem' } }],
     variables: [],
   },
   {
@@ -251,7 +253,7 @@ export const templates: Template[] = [
       }),
       act('paste', {}),
     ],
-    triggers: [{ id: uuid(), type: 'typed_string', enabled: true, config: { text: ';meeting' } }],
+    triggers: [{ id: uuid(), type: 'typed_string', enabled: true, config: { string: ';meeting' } }],
     variables: [{ name: 'meetingDate', value: '' }],
   },
 
@@ -313,11 +315,13 @@ export const templates: Template[] = [
 /**
  * Get templates grouped by category.
  */
-export function getTemplatesByCategory(): Record<string, Template[]> {
-  const grouped: Record<string, Template[]> = {}
-  for (const t of templates) {
-    if (!grouped[t.category]) grouped[t.category] = []
-    grouped[t.category].push(t)
-  }
-  return grouped
+/** Add a macro made from a template, disabled. Returns its id. */
+export function createFromTemplate(template: Template, groupId?: string): string {
+  const [id] = addImportedMacros([{
+    name: template.name,
+    actions: template.actions.map(cloneAction),
+    triggers: template.triggers.map((t) => ({ ...structuredClone(t), id: newActionId() })),
+    variables: structuredClone(template.variables),
+  }], groupId ? { id: groupId } : { name: 'Templates' })
+  return id
 }

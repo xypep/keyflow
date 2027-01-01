@@ -6,8 +6,8 @@
 |---|---|---|
 | 1 – Baseline | ✅ | Baut, startet, `ping` antwortet. Smoke-Test läuft, tippt aber `€` nicht zuverlässig |
 | 2 – Fundament | ✅ | Trigger, Not-Aus, Prompts und Variablen laufen, 88 Engine- und 46 Frontend-Tests grün. CI-Workflow liegt bereit, lief aber noch nie auf GitHub |
-| 3a – Umbau auf Tauri 2 | ✅ | Electron ist raus, Engine läuft in der App. 105 Rust- und 58 Frontend-Tests grün, Smoke-Test 6 von 6. Startet in dieser VM nur mit gesetztem WebView2-Pfad |
-| 3b – Redesign | offen | |
+| 3a – Umbau auf Tauri 2 | ✅ | Electron ist raus, Engine läuft in der App. 105 Rust- und 58 Frontend-Tests grün, Smoke-Test 6 von 6. |
+| 3b – Redesign | ✅ | Alle Ansichten nach `design/`, hell und dunkel, mit Startanimation. 107 Rust- und 97 Frontend-Tests grün, Smoke-Test 6 von 6 |
 | 4 – Automatischer Action-Test | offen | |
 | 5 – Release-Build | offen | |
 | 6 – Kleine Features | offen | |
@@ -163,13 +163,13 @@ Debug-Builds im Leerlauf, 4 GB RAM:
 
 - Beim Beenden hing die App: Sie wartete auf einen Trigger-Thread, der selbst auf das Fenster der App wartete.
 - Makros, die sich im Kreis starten, enden jetzt nach 20 Schritten.
+- WebView2 fehlte in dieser VM, die Registry nannte nur noch einen alten Eintrag. Die Laufzeit 159 von Microsoft ist jetzt installiert. Die App-Prüfung lief damit ohne Umgebungsvariable erneut durch, im Leerlauf 79 MB im RAM. Die übrigen Desktop-Prüfungen und die Messwerte oben entstanden mit der WebView2-Kopie aus `System32`.
 
 ### Offen
 
-- **WebView2 fehlt in dieser VM.** Die Registry nennt Version 152, die Dateien sind aber weg. Ohne die Umgebungsvariable `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=C:\Windows\System32\Microsoft-Edge-WebView` bricht die App beim Start ab. Alle Prüfungen liefen mit dieser Variable.
 - `execute_macro` und `execute_subroutine` tun nichts und melden trotzdem Erfolg. `trigger_macro_by_name` funktioniert.
 - Die App rechnet jetzt in echten Pixeln. Auf skalierten Bildschirmen können Klick-Koordinaten alter Makros deshalb danebenliegen. Nicht geprüft.
-- Die Einstellungen „Close to tray“, „Minimize to tray“ und „Dev tools“ haben wie vorher keine Wirkung.
+- ~~Die Einstellungen „Close to tray“, „Minimize to tray“ und „Dev tools“ haben keine Wirkung.~~ In 3b erledigt: Die ersten beiden wirken, „Dev tools“ ist entfallen.
 - Der Telegram-Token liegt weiter im Klartext in `settings.json`.
 - Release-Build und Installer sind nicht gebaut (Etappe 5), der CI-Workflow lief noch nie.
 - `npm audit` meldet noch 5 Schwachstellen, die nur mit größeren Versionssprüngen weggehen.
@@ -184,5 +184,59 @@ npx tsc --noEmit             0 Fehler
 cargo check (Linux, Engine)  0 Fehler
 App-Prüfung auf dem Desktop  0 failed
 Engine auf dem Desktop       alle 7 Trigger, Not-Aus in rund 0,1 s, Tippen 8/8
+Smoke-Test in Notepad        6/6
+```
+
+## Redesign (Etappe 3b, 2027-01-01)
+
+### Anforderungen
+
+| Punkt | Umsetzung | Nachweis |
+|---|---|---|
+| Design-Tokens | `src/styles/base.css` übernimmt Farben, Abstände und Bausteine aus `design/`, `theme.ts` verweist nur noch darauf. Schrift Inter liegt bei, samt Lizenz | Screenshots neben die Vorlagen gelegt |
+| Loading Screen (TODO #3) | `src/pages/Loading.tsx` zeigt die echten Startschritte. Klick oder Taste überspringt, „Reduce motion“ nimmt die Bewegung heraus | Desktop: überspringen, erneut abspielen, endet von selbst |
+| Dashboard, Makros, Editor, Settings | `src/pages/`, `src/components/editor/` | Desktop: Action suchen, einfügen, rückgängig, verschieben, debuggen |
+| Übrige Ansichten | Agent, Insights, Testfenster, Recorder, Templates, Import, Befehlspalette (Strg+K) | Desktop: Aufnahme, Export und Import, Vorlage, Agent verbinden und trainieren |
+| Eigene Titelleiste | `decorations: false`, Knöpfe in der App | Nur über die Oberfläche bedient, Ziehen und Andocken mit der Maus nicht geprüft |
+| Tray-Einstellungen | Schließen und Minimieren verstecken das Fenster nur, wenn es so eingestellt ist | Desktop: beide Einstellungen, jeweils an und aus |
+
+### Abweichungen von der Vorlage
+
+Die Vorlage zeigt Funktionen, die es in KeyFlow nicht gibt. Sie sind weggelassen statt nur gezeichnet:
+
+- Haltepunkte, einzelne Actions abschalten, globale Variablen
+- Dashboard umbauen, „Time saved“ (dort steht jetzt die mittlere Dauer)
+- Aufnahme zuschneiden, Tastenkürzel ändern
+
+„Where it runs“ (früher „Available in these applications“) wird gespeichert, die Engine wertet es weiter nicht aus. Das steht jetzt auch so in der Oberfläche.
+
+### Dabei gefunden und behoben
+
+- **Recorder verdoppelte Tasten:** Nach jeder Aufnahme blieb ein Mithör-Thread übrig, die nächste nahm alles doppelt auf, die dritte dreifach. Außerdem fehlte der Anfang, und der Klick auf „Stop“ landete in der Aufnahme. Neu in `recorder/hooks.rs`, Test `recorder_records_each_key_once`.
+- **Try/Catch:** Der Try-Block aus dem Editor lief nie (`try_block_runs_from_then_actions_and_from_children`).
+- **Testfenster:** Blöcke meldeten ihr Ergebnis unter der Nummer ihrer letzten inneren Action und blieben auf „läuft“ stehen.
+- **Vorlagen mit Textkürzel** lösten nie aus, der Text stand im falschen Feld.
+- **Nutzungsdiagramm:** Es zählte nach UTC-Tagen statt nach lokalen.
+- Importierte Makros und Vorlagen starten ausgeschaltet.
+- `activate_neural_network` wird nicht mehr angeboten, die Engine kannte die Action nie. Der Agent hat eine eigene Seite.
+
+### Offen
+
+- Der Agent-Graph geht beim Beenden verloren, wie vorher.
+- Im Testmodus „Live“ meldet die Engine Blöcke nur als Ganzes, nicht ihre inneren Actions.
+- Tasten, die in KeyFlow selbst gedrückt werden, nimmt der Recorder nicht auf.
+- Der Recorder kennt nur die US-Belegung: Sonderzeichen und Umlaute einer deutschen Tastatur kommen falsch oder gar nicht an. Im Code gesehen, nicht nachgestellt.
+- Im Leerlauf braucht die App 99 MB statt 79 MB privaten Arbeitsspeicher (Debug-Build, je eine Messung).
+- Bildschirme mit Skalierung sind nicht geprüft. Das kleinste Fenster (900 × 600) passt.
+
+### Testausgabe
+
+```
+cargo test --workspace       10 (App) + 97 (Engine) passed; 0 failed
+Desktop-Sitzung (Engine)     93 passed; 0 failed; 4 filtered out (Prozess-Tests)
+npx vitest run               13 Dateien, 97 passed
+npx tsc --noEmit             0 Fehler
+App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed (24 aus 3a, 2 neue für den Tray)
+Funktionen auf dem Desktop   23 Prüfungen, 0 failed
 Smoke-Test in Notepad        6/6
 ```

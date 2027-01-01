@@ -1,0 +1,108 @@
+/* #/import: .keyflow / Keyboard Maestro / Power Automate import preview */
+.scr-import { container-type: inline-size; }
+.scr-import .im-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--sp-4); align-items: start; max-width: 1180px; margin: 0 auto; }
+.scr-import .im-main { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.scr-import .im-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+@container (max-width: 820px) { .scr-import .im-grid { grid-template-columns: minmax(0, 1fr); } .scr-import .im-side { position: static; } }
+
+/* ---- source radio cards ---- */
+.scr-import .im-sources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); }
+.scr-import .im-source {
+  position: relative; display: flex; align-items: flex-start; gap: var(--sp-2_5); padding: var(--sp-2_5) var(--sp-3); text-align: left;
+  border-radius: var(--r-xl); border: 1px solid var(--border); border-bottom-width: 2px; background: var(--bg-card); box-shadow: var(--sh-card);
+  transition: border-color var(--d-fast) var(--ease), box-shadow var(--d-fast) var(--ease), transform var(--d-press) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) { .scr-import .im-source:hover { border-color: var(--border-strong); } }
+.scr-import .im-source:active { transform: scale(0.985); }
+.scr-import .im-source[aria-checked="true"] { border-color: var(--ac-7); box-shadow: 0 0 0 3px var(--accent-bg); }
+.scr-import .im-source-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: var(--r-md); background: var(--bg-well); color: var(--text-3); box-shadow: var(--sh-well); }
+.scr-import .im-source[aria-checked="true"] .im-source-icon { background: var(--accent-bg); color: var(--accent-text); }
+.scr-import .im-source-icon .icon { width: 15px; height: 15px; }
+.scr-import .im-source-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-right: var(--sp-4); }
+.scr-import .im-source-label { font-size: var(--text-sm); font-weight: var(--fw-medium); color: var(--text-1); display: flex; flex-direction: column; }
+.scr-import .im-ext { font-family: var(--font-mono); font-size: var(--text-tiny); color: var(--text-4); font-weight: var(--fw-regular); letter-spacing: 0; }
+.scr-import .im-source-desc { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--text-3); text-wrap: pretty; }
+.scr-import .im-radio { position: absolute; top: 10px; right: 10px; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--bg-input); box-shadow: var(--sh-well); display: grid; place-items: center; }
+.scr-import .im-radio::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--white); transform: scale(0.5); opacity: 0; transition: transform var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out); }
+.scr-import .im-source[aria-checked="true"] .im-radio { background: var(--accent); border-color: var(--ac-10); }
+.scr-import .im-source[aria-checked="true"] .im-radio::after { transform: none; opacity: 1; }
+
+/* ---- file ticket: main part + perforated stub (Kitchen "Ticket") ---- */
+.scr-import .im-ticket { position: relative; display: flex; border-radius: var(--r-2xl); border: 1px solid var(--border); border-bottom-width: 2px; background: var(--bg-card); box-shadow: var(--sh-card); }
+.scr-import .im-ticket-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4); }
+.scr-import .im-fileicon {
+  position: relative; width: 52px; height: 58px; flex-shrink: 0; display: grid; place-items: center; padding-bottom: 10px;
+  border-radius: var(--r-md); border: 1px solid var(--border); border-bottom-width: 2px; background: var(--bg-well); color: var(--text-3);
+}
+.scr-import .im-fileicon > span { position: absolute; bottom: 5px; left: 0; right: 0; text-align: center; font-family: var(--font-mono); font-size: var(--text-tiny); letter-spacing: 0; color: var(--accent-text); font-weight: var(--fw-semibold); }
+.scr-import .im-fileinfo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.scr-import .im-filename { font-family: var(--font-mono); font-size: var(--text-base); color: var(--text-1); font-weight: var(--fw-medium); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scr-import .im-meta { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); margin-top: var(--sp-2); }
+.scr-import .im-meta dt { font-size: var(--text-tiny); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--text-4); font-weight: var(--fw-medium); }
+.scr-import .im-meta dd { font-size: var(--text-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.scr-import .im-ticket-actions { flex-shrink: 0; }
+.scr-import .im-ticket-stub {
+  position: relative; width: 74px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: var(--sp-3) 0;
+  border-left: 2px dashed var(--border); background: var(--bg-well); border-radius: 0 var(--r-2xl) var(--r-2xl) 0;
+}
+/* notches cut into the ticket at the perforation */
+.scr-import .im-ticket-stub::before, .scr-import .im-ticket-stub::after {
+  content: ""; position: absolute; left: -9px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-view); border: 1px solid var(--border);
+}
+.scr-import .im-ticket-stub::before { top: -9px; clip-path: inset(50% 0 0 0); }
+.scr-import .im-ticket-stub::after { bottom: -10px; clip-path: inset(0 0 50% 0); border-bottom-width: 2px; }
+.scr-import .im-stub-label { writing-mode: vertical-rl; transform: rotate(180deg); font-size: var(--text-tiny); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-4); font-weight: var(--fw-medium); }
+.scr-import .im-barcode { width: 30px; height: 20px; flex-shrink: 0; background: repeating-linear-gradient(90deg, var(--gs-9) 0 1px, transparent 1px 3px, var(--gs-9) 3px 5px, transparent 5px 6px, var(--gs-9) 6px 7px, transparent 7px 10px); opacity: 0.6; }
+
+.scr-import .im-safety { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2_5) var(--sp-3); border-radius: var(--r-lg); background: var(--warning-bg); color: var(--warning-text); font-size: var(--text-xs); line-height: var(--lh-xs); }
+.scr-import .im-safety .icon { flex-shrink: 0; margin-top: 1px; }
+.scr-import .im-safety b { font-weight: var(--fw-semibold); }
+
+/* ---- contents ---- */
+.scr-import .panel-head { flex-wrap: wrap; }
+.scr-import .im-counts { display: flex; gap: var(--sp-2_5); font-size: var(--text-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.scr-import .im-counts b { color: var(--text-1); font-weight: var(--fw-medium); }
+.scr-import .im-list { display: flex; flex-direction: column; padding: var(--sp-1); }
+.scr-import .im-row { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2_5) var(--sp-2) var(--sp-2_5); border-radius: var(--r-md); transition: background-color var(--d-fast) var(--ease); }
+.scr-import .im-row .check-label { padding-top: 2px; }
+@media (hover: hover) and (pointer: fine) { .scr-import .im-row:hover { background: var(--bg-hover); } }
+.scr-import .im-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.scr-import .im-row-top { display: flex; align-items: center; gap: var(--sp-2_5); min-width: 0; min-height: 20px; }
+.scr-import .im-name { font-size: var(--text-sm); color: var(--text-1); font-weight: var(--fw-medium); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scr-import .im-row-trig { display: inline-flex; gap: var(--sp-1); flex-shrink: 0; }
+.scr-import .im-row-trig .kbd { height: 18px; min-width: 18px; font-size: var(--text-tiny); }
+.scr-import .im-acts { margin-left: auto; font-size: var(--text-xs); color: var(--text-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scr-import .im-row .badge { flex-shrink: 0; }
+.scr-import .im-row.is-off .im-name, .scr-import .im-row.is-off .im-row-trig, .scr-import .im-row.is-off .im-acts { opacity: 0.45; }
+.scr-import .im-row.is-off .im-name { text-decoration: line-through; text-decoration-color: var(--text-4); }
+
+.scr-import .im-hotkeys { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-1); padding: var(--sp-2_5) var(--sp-3); border-radius: var(--r-xl); border: 1px solid var(--border); background: var(--bg-card); }
+.scr-import .im-hk-head { display: flex; align-items: center; gap: var(--sp-1_5); font-size: var(--text-sm); color: var(--text-1); }
+.scr-import .im-hk-head b { font-weight: var(--fw-medium); }
+.scr-import .im-hk-head .icon { color: var(--text-4); }
+.scr-import .im-hk-row { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); color: var(--text-3); min-height: 32px; }
+.scr-import .im-hk-text b { color: var(--text-1); font-weight: var(--fw-medium); }
+.scr-import .im-hk-row.is-resolved .select-trigger, .scr-import .im-hk-row.is-resolved > button:last-child { display: none; }
+
+/* ---- summary ---- */
+.scr-import .im-sum { display: flex; flex-direction: column; gap: 2px; }
+.scr-import .im-sum-row { display: flex; align-items: center; justify-content: space-between; height: 26px; font-size: var(--text-sm); color: var(--text-2); }
+.scr-import .im-sum-row > span { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.scr-import .im-sum-row .icon { color: var(--text-4); }
+.scr-import .im-sum-row b { font-weight: var(--fw-semibold); color: var(--text-1); font-variant-numeric: tabular-nums; }
+.scr-import .im-sum-row.is-zero { color: var(--text-4); }
+.scr-import .im-sum-row.is-zero b { color: var(--text-4); font-weight: var(--fw-regular); }
+.scr-import .im-sum-panel .divider { margin: var(--sp-3) 0; }
+.scr-import .im-actions { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) var(--sp-1); align-items: center; }
+.scr-import .im-actions .btn { height: var(--h-lg); }
+.scr-import .im-go { width: 100%; }
+.scr-import .im-go .tactile-face { width: 100%; }
+.scr-import .im-side-note { display: flex; gap: var(--sp-1_5); align-items: flex-start; padding: 0 var(--sp-2); font-size: var(--text-xs); color: var(--text-4); }
+.scr-import .im-side-note .icon { flex-shrink: 0; margin-top: 2px; }
+.scr-import .im-side-note b { color: var(--text-3); font-weight: var(--fw-medium); }
+
+/* ---- done: receipt (Kitchen ReceiptPrinter, without the printer) ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .scr-import .im-source:active { transform: none; }
+}

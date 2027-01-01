@@ -1,30 +1,11 @@
 use serde::{Serialize, Deserialize};
 
 /// Raw input events captured by hooks
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub enum RawEvent {
-    Keyboard {
-        vk_code: u16,
-        scan_code: u16,
-        is_down: bool,
-        timestamp_ms: u64,
-        window_title: String,
-    },
-    MouseClick {
-        x: i32,
-        y: i32,
-        button: String,
-        is_down: bool,
-        timestamp_ms: u64,
-        window_title: String,
-    },
-    MouseScroll {
-        x: i32,
-        y: i32,
-        delta: i32,
-        timestamp_ms: u64,
-        window_title: String,
-    },
+    Keyboard { vk_code: u16, is_down: bool, timestamp_ms: u64 },
+    MouseClick { x: i32, y: i32, button: String, is_down: bool, timestamp_ms: u64 },
+    MouseScroll { delta: i32, timestamp_ms: u64 },
 }
 
 impl RawEvent {
@@ -102,7 +83,6 @@ pub fn build_actions(events: Vec<RawEvent>) -> Vec<RecordedAction> {
 
     // Buffer for collecting rapid keystrokes into type_text
     let mut text_buffer = String::new();
-    let mut text_start_ts: u64 = 0;
 
     let flush_text = |actions: &mut Vec<RecordedAction>, buf: &mut String| {
         if !buf.is_empty() {
@@ -209,9 +189,6 @@ pub fn build_actions(events: Vec<RawEvent>) -> Vec<RecordedAction> {
                     let ch = vk_to_char(vk, shift_down);
                     if let Some(c) = ch {
                         text_buffer.push(c);
-                        if text_buffer.len() == 1 {
-                            text_start_ts = ts;
-                        }
                     }
                 } else {
                     // Non-printable key — flush text buffer, emit as keystroke

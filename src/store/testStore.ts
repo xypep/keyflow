@@ -17,6 +17,14 @@ export interface TestAction {
   error?: string
 }
 
+export interface ExpectedAction {
+  id: string
+  type: string
+  description: string
+  /** Inside of another action */
+  nested: boolean
+}
+
 export interface TestRun {
   macroId: string
   macroName: string
@@ -37,11 +45,11 @@ interface TestStore {
   previousRun: TestRun | null
 
   // Expected actions (from macro definition)
-  expectedActions: { type: string; description: string }[]
+  expectedActions: ExpectedAction[]
 
   // Actions
   setMode: (mode: 'sandbox' | 'live') => void
-  startTest: (macroId: string, macroName: string, mode: 'sandbox' | 'live', expected: { type: string; description: string }[]) => void
+  startTest: (macroId: string, macroName: string, mode: 'sandbox' | 'live', expected: ExpectedAction[]) => void
   addAction: (action: TestAction) => void
   updateAction: (index: number, updates: Partial<TestAction>) => void
   finishTest: (success: boolean, totalMs: number, error?: string) => void
