@@ -24,7 +24,7 @@ describe('findPermissions', () => {
   })
 
   it('covers the internet and Telegram, and is silent about harmless macros', () => {
-    expect(labels(action('http_request'), action('telegram_send_file'))).toEqual(['Uses the internet', 'Uses your Telegram bot'])
+    expect(labels(action('http_request'), action('telegram_send_file'), action('ask_ai'))).toEqual(['Sends text to an AI service', 'Uses the internet', 'Uses your Telegram bot'])
     expect(labels(action('pause'), action('alert'))).toEqual([])
   })
 

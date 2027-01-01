@@ -9,6 +9,7 @@ import { SystemActionConfig } from './SystemActions'
 import { NotificationActionConfig } from './NotificationActions'
 import { VariableActionConfig } from './VariableActions'
 import { WebActionConfig } from './WebActions'
+import { AiActionConfig } from './AiActions'
 import { TextActionConfig } from './TextActions'
 import { PromptActionConfig } from './PromptActions'
 import { ExecuteActionConfig } from './ExecuteActions'
@@ -58,6 +59,7 @@ function CategoryConfig({ action, onChange }: ActionConfigProps) {
     case 'variable':
       return <VariableActionConfig action={action} onChange={onChange} />
     case 'web':
+      if (action.type === 'ask_ai') return <AiActionConfig action={action} onChange={onChange} />
       return <WebActionConfig action={action} onChange={onChange} />
     case 'text':
       return <TextActionConfig action={action} onChange={onChange} />

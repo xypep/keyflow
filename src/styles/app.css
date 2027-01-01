@@ -21,6 +21,8 @@
 }
 .prompt-items { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 50vh; }
 .prompt-items .btn { justify-content: flex-start; flex-shrink: 0; }
+.prompt-approval { outline: none; }
+.prompt-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; margin: 0 0 var(--sp-2); }
 .path-input { display: flex; align-items: center; gap: var(--sp-1); flex: 1 1 auto; min-width: 0; }
 .path-input .input { flex: 1 1 auto; min-width: 0; }
 .form-stack { display: flex; flex-direction: column; gap: var(--sp-3); }

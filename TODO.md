@@ -11,20 +11,20 @@
 | 2 | Export nach Keyboard Maestro | ✅ | `src/services/kmExportService.ts` |
 | 3 | Starke Start-Animation (befriedigend, bleibt im Kopf) | ✅ | `src/pages/Loading.tsx`: zeigt die echten Startschritte, Klick oder Taste überspringt sie. Nochmal ansehen über das KeyFlow-Menü oben links |
 | 4 | Telegram funktioniert nicht + bessere Bot-Anleitung | 🟡 | 6 Actions gebaut (PowerShell `Invoke-RestMethod`), Fehlerursache unbekannt – auf Windows testen |
-| 5 | Trigger für Telegram-Bot | 🟡 | UI vorhanden (`TriggerConfig.tsx`), Engine (`triggers/manager.rs`) kennt `telegram_message` nicht → feuert nie |
+| 5 | Trigger für Telegram-Bot | ✅ | `rust-engine/src/triggers/telegram.rs`, nur für eingetragene Chat-IDs. Test mit echtem Bot steht aus |
 | 6 | Start-App als `.exe` (Startmenü/Taskleiste anheftbar) | ✅ | `npx tauri build` erzeugt den Installer, siehe Etappe 5 in `RUN_REPORT.md` |
-| 7 | Setup-`.txt` für frischen PC (alles per Copy-Paste in CMD) | ❌ | fehlt |
+| 7 | Setup-`.txt` für frischen PC (alles per Copy-Paste in CMD) | ✅ | [`SETUP.txt`](SETUP.txt) |
 | 8 | Favoriten + Kategorie-Seitenleiste für Actions | ✅ | `ActionPicker.tsx` |
-| 9 | Mehr Templates | 🟡 | 16 Makro-Templates (Text, Files, Windows, Productivity, System) + NN-Agent-Templates |
-| 10 | Template für AI | ❌ | offen: LLM-Makro (HTTP an ChatGPT/Claude) oder NN-Agent? |
+| 9 | Mehr Templates | 🟡 | 17 Makro-Templates (Text, Files, Windows, Productivity, System) + NN-Agent-Templates |
+| 10 | Template für AI | ✅ | „Explain Selection with AI“ in `src/services/templateService.ts` |
 | 11 | Obsidian-Template mit Tutorial für „alles“ | ❌ | fehlt |
-| 12 | Einfache Approval-Node (Nutzer muss bestätigen) | 🟡 | keine eigene Action; `Alert Dialog` (OK/Cancel) und `Prompt for User Input` kommen nah ran |
+| 12 | Einfache Approval-Node (Nutzer muss bestätigen) | ✅ | Action „Ask for Approval“ (`approval`), mit Zeitlimit |
 | 13 | **NEU:** Doppelklick auf Export-Datei → KeyFlow öffnet + importiert | ✅ | `src-tauri/src/opened.rs`, `src/pages/Import.tsx` |
 | 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ❌ | siehe Abschnitt 4 |
 | 15 | **NEU:** Mausbewegung mit einstellbarer Geschwindigkeit + Pfad | ❌ | `move_click_mouse` springt heute direkt ans Ziel (`rust-engine/src/input/mouse.rs`, `MOUSEEVENTF_ABSOLUTE`) – siehe Abschnitt 5 |
 | 16 | **NEU:** Not-Aus-Hotkey, stoppt jedes Makro sofort | ✅ | `rust-engine/src/emergency.rs`, Strg+Alt+F12 |
 | 17 | **NEU:** Variablen in jedem Textfeld, eine Schreibweise | ✅ | `rust-engine/src/executor/template.rs`, `%name%` |
-| 18 | **NEU:** Ask-AI-Action (Ollama, Claude, ChatGPT) | ❌ | eingeplant in GOAL.md Etappe 6, siehe Abschnitt 6 |
+| 18 | **NEU:** Ask-AI-Action (Ollama, Claude, ChatGPT) | ✅ | `rust-engine/src/executor/actions/ai.rs`, Keys verschlüsselt in `rust-engine/src/secrets.rs` |
 | 19 | **NEU:** Verlauf auch für Trigger-Läufe | ✅ | Dashboard zeigt Auslöser, Dauer und Fehler (`ExecutionLog.tsx`) |
 | 20 | **NEU:** Rechte-Übersicht beim Import | ✅ | `src/models/permissions.ts` |
 

@@ -15,6 +15,7 @@ export interface Permission {
 /** The most dangerous first. An action can belong to several. */
 export const PERMISSIONS: Permission[] = [
   { label: 'Runs scripts or starts programs', icon: 'terminal', severe: true, actions: ['execute_shell_script', 'open_file', 'activate_app', 'execute_js_in_browser'] },
+  { label: 'Sends text to an AI service', icon: 'sparkles', severe: true, actions: ['ask_ai'] },
   { label: 'Deletes files', icon: 'trash', severe: true, actions: ['delete_file', 'recursive_delete', 'trash_file'] },
   {
     label: 'Uses the internet', icon: 'globe', severe: true,
@@ -75,7 +76,7 @@ export const HARMLESS: ActionType[] = [
   'play_sound', 'activate_last_app', 'activate_next_app', 'hide_all_apps', 'hide_other_apps', 'show_all_apps', 'system_notification', 'alert', 'beep',
   'speak_text', 'log', 'set_variable', 'set_variable_calc', 'search_replace', 'filter_variable', 'set_dictionary_value', 'append_variable',
   'prepend_variable', 'substring_variable', 'set_json_value', 'set_variables_from_json', 'split_path', 'random_variable', 'display_text',
-  'highlight_location', 'prompt_for_input', 'prompt_with_list', 'prompt_for_file', 'prompt_for_screen_rectangle', 'display_progress', 'manipulate_window',
+  'highlight_location', 'prompt_for_input', 'approval', 'prompt_with_list', 'prompt_for_file', 'prompt_for_screen_rectangle', 'display_progress', 'manipulate_window',
   'bring_window_to_front', 'select_window', 'move_window', 'resize_window', 'media_play_pause', 'media_next_track', 'media_prev_track', 'media_stop',
   'next_browser_tab', 'prev_browser_tab', 'select_browser_tab', 'focus_browser_field', 'wait_for_browser_load', 'get_image_size', 'import_error',
   // Runs in a sandbox without files, programs and network

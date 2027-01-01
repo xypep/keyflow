@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMacroStore, type Macro, type MacroTrigger } from '../store/macroStore'
 import { useTriggerStatusStore } from '../store/triggerStatusStore'
+import { useSettingsStore } from '../store/settingsStore'
 import { installFakeEngine } from '../test/fakeEngine'
 import { activeTriggers, setupTriggerListener, startTriggerSync } from './triggerSync'
 
@@ -148,6 +149,66 @@ describe('startTriggerSync', () => {
   })
 })
 
+describe('Telegram triggers', () => {
+  const telegram = trigger('t', '', { type: 'telegram_message', config: { chatId: '7', filterText: '' } })
+  afterEach(() => useSettingsStore.setState({ telegramBotToken: '' }))
+
+  it('get the token from the settings, and a new one when it changes', async () => {
+    useMacroStore.setState({ macros: [macro('m', [telegram])] })
+    const engine = startWithEngine()
+    await settle()
+    useSettingsStore.setState({ telegramBotToken: 'new' })
+    await settle()
+    expect(engine.callsOf('register_trigger').map((p) => (p.config as { botToken: string }).botToken)).toEqual(['', 'new'])
+    // Exports contain the macro as it is in the store
+    expect(JSON.stringify(useMacroStore.getState().macros)).not.toContain('botToken')
+  })
+
+  it('show trouble until it is over or the trigger is gone', async () => {
+    useMacroStore.setState({ macros: [macro('m', [telegram]), macro('x', [])] })
+    const engine = startWithEngine()
+    await settle()
+    const errors = () => useTriggerStatusStore.getState().errors
+    const trouble = (error: string | null, macro_id = 'm') => engine.emit('trigger_trouble', { macro_id, trigger_id: 't', error })
+    trouble('offline', 'x')
+    expect(errors()).toEqual({})
+    trouble('offline')
+    // Other changes must not hide it
+    useMacroStore.getState().updateMacro('x', { triggers: [trigger('a', 'A')] })
+    await settle()
+    expect(errors()).toEqual({ 'm:t': 'offline' })
+    trouble(null)
+    expect(errors()).toEqual({})
+    trouble('offline')
+    useMacroStore.getState().deleteMacro('m')
+    await settle()
+    expect(errors()).toEqual({})
+  })
+
+  it('show trouble that arrives before the answer to the registration', async () => {
+    useMacroStore.setState({ macros: [macro('m', [telegram])] })
+    const engine = installFakeEngine((method) => {
+      if (method === 'register_trigger') engine.emit('trigger_trouble', { macro_id: 'm', trigger_id: 't', error: 'offline' })
+      return { success: true }
+    })
+    stop = startTriggerSync()
+    await settle()
+    expect(useTriggerStatusStore.getState().errors).toEqual({ 'm:t': 'offline' })
+  })
+
+  it('give the message to the macro as variables', async () => {
+    useMacroStore.setState({ macros: [macro('m', [telegram], { variables: [{ name: 'telegramText', value: 'old' }, { name: 'n', value: '1' }] })] })
+    const engine = installFakeEngine()
+    stop = setupTriggerListener()
+    engine.emit('trigger_fired', { macro_id: 'm', trigger_type: 'telegram_message', text: 'hi', sender: 'ada', chat_id: '7' })
+    await settle()
+    expect((engine.callsOf('execute_macro')[0].macro as Macro).variables).toEqual([
+      { name: 'n', value: '1' }, { name: 'telegramText', value: 'hi' }, { name: 'telegramSender', value: 'ada' }, { name: 'telegramChatId', value: '7' },
+    ])
+    expect(useMacroStore.getState().macros[0].variables[0].value).toBe('old')
+  })
+})
+
 describe('activeTriggers', () => {
   it('leaves out half configured triggers and those the engine does not know', () => {
     const t = (id: string, type: MacroTrigger['type'], config: Record<string, unknown>) => ({ id, type, enabled: true, config })
@@ -156,7 +217,7 @@ describe('activeTriggers', () => {
       t('2', 'typed_string', { string: '' }),
       t('3', 'typed_string', { string: ';mfg' }),
       t('4', 'script', {}),
-      t('5', 'telegram_message', { chatId: '1' }),
+      t('5', 'telegram_message', { chatId: ' ' }),
       t('6', 'clipboard_changed', {}),
       t('7', 'timer', { mode: 'interval', intervalMs: 1000 }),
       t('8', 'file_watch', { path: ' ' }),

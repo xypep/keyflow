@@ -91,6 +91,74 @@ fn prompt_macro_gets_its_answer() {
     std::fs::remove_file(&file).unwrap();
 }
 
+/// Runs an approval followed by a pause-free action and returns the result of
+/// both: how the macro ended, and the variable if it went on.
+fn approval(params: Value, answer: Option<Value>) -> (Value, Value, Option<String>) {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let file = std::env::temp_dir().join(format!("kf-approval-{}-{}.txt", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst)));
+    let test = Test::new();
+    test.start("execute_macro", "m", json!([
+        { "id": "a", "type": "approval", "params": params },
+        { "id": "w", "type": "write_file", "params": { "path": file.to_string_lossy(), "text": "%ok%" } },
+    ]));
+    let request = test.event("prompt_request");
+    match answer {
+        Some(mut answer) => {
+            answer["prompt_id"] = request["prompt_id"].clone();
+            assert_eq!(test.call("prompt_response", answer).unwrap()["success"], true);
+        }
+        // Nobody answers, so the dialog has to go
+        None => assert_eq!(test.event("prompt_closed")["prompt_id"], request["prompt_id"]),
+    }
+    let end = test.event("execution_complete");
+    let text = std::fs::read_to_string(&file).ok();
+    let _ = std::fs::remove_file(&file);
+    (request, end, text)
+}
+
+#[test]
+fn only_a_yes_approves() {
+    let done = json!({ "macro_id": "m", "success": true });
+    let stopped = json!({ "macro_id": "m", "success": true, "cancelled": true });
+    let params = |on_reject: &str, seconds: i64| json!({ "title": "Sure?", "message": "Delete it", "variable": "ok", "onReject": on_reject, "timeoutSeconds": seconds });
+    let yes = json!({ "value": "approved", "cancelled": false });
+    let (request, end, text) = approval(params("stop", 0), Some(yes));
+    assert_eq!((&request["type"], &request["title"], &request["message"], &request["timeoutSeconds"]), (&json!("approval"), &json!("Sure?"), &json!("Delete it"), &json!(0)));
+    assert_eq!((end, text.as_deref()), (done.clone(), Some("true")));
+
+    for no in [json!({ "value": "rejected", "cancelled": false }), json!({ "value": "", "cancelled": true }), json!({ "value": "approved", "cancelled": true })] {
+        let (_, end, text) = approval(params("stop", 0), Some(no.clone()));
+        assert_eq!((end, text), (stopped.clone(), None), "{no}");
+        let (_, end, text) = approval(params("continue", 0), Some(no.clone()));
+        assert_eq!((end, text.as_deref()), (done.clone(), Some("false")), "{no}");
+    }
+
+    // No answer in time is a no
+    let start = Instant::now();
+    let (_, end, text) = approval(params("stop", 1), None);
+    assert_eq!((end, text), (stopped, None));
+    let (_, end, text) = approval(params("continue", 1), None);
+    assert_eq!((end, text.as_deref()), (done, Some("false")));
+    assert!((2..6).contains(&start.elapsed().as_secs()), "{:?}", start.elapsed());
+}
+
+#[test]
+fn keys_can_be_set_but_not_read() {
+    let test = Test::new();
+    let file = std::env::temp_dir().join(format!("kf-key-rpc-{}.json", std::process::id()));
+    test.engine.use_key_file(file.clone());
+    assert_eq!(test.call("api_keys", json!({})).unwrap(), json!({ "claude": false, "openai": false }));
+    let status = test.call("set_api_key", json!({ "name": "openai", "key": "sk-test" })).unwrap();
+    assert_eq!(status, json!({ "claude": false, "openai": true }));
+    assert!(test.call("set_api_key", json!({ "name": "other", "key": "x" })).is_err());
+
+    // Without a key the action says what is missing, and asks nobody
+    test.start("execute_macro", "m", json!([{ "id": "a", "type": "ask_ai", "params": { "provider": "claude", "model": "m", "prompt": "Hi" } }]));
+    let error = test.event("execution_complete")["error"].to_string();
+    assert!(error.contains("There is no API key for Claude"), "{error}");
+    let _ = std::fs::remove_file(&file);
+}
+
 #[test]
 fn cancel_ends_pauses_loops_and_prompts() {
     for (name, actions, wait_for) in [
@@ -99,6 +167,7 @@ fn cancel_ends_pauses_loops_and_prompts() {
         ("while", json!([endless("while_loop", json!([]))]), "action_started"),
         ("until", json!([endless("until_loop", json!([{ "id": "c", "type": "comment", "params": {} }]))]), "action_started"),
         ("prompt", json!([prompt()]), "prompt_request"),
+        ("approval", json!([{ "id": "a", "type": "approval", "params": { "onReject": "continue", "timeoutSeconds": 60 } }, pause()]), "prompt_request"),
         ("try_catch", json!([{ "id": "t", "type": "try_catch", "children": [pause()], "elseActions": [pause()] }]), "action_started"),
     ] {
         let test = Test::new();

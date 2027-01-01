@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Icon, Keys, Logo, PageHead, Segmented, Switch, confirmDialog, type IconName } from '../components/ui'
+import { Button, Icon, Keys, Logo, PageHead, Segmented, Switch, confirmDialog, toast, type IconName } from '../components/ui'
 import { useEngineState } from '../hooks/useTriggerState'
+import { useApiKeyStore, type KeyName } from '../store/apiKeyStore'
 import { useSettingsStore, type Settings as AllSettings } from '../store/settingsStore'
 import { useUiStore } from '../store/uiStore'
 
 const SECTIONS: [string, string, IconName][] = [
   ['general', 'General', 'sliders'], ['appearance', 'Appearance', 'sun'], ['engine', 'Engine', 'cpu'],
-  ['storage', 'Storage', 'folder'], ['integrations', 'Integrations', 'send'], ['about', 'About', 'info'],
+  ['storage', 'Storage', 'folder'], ['ai', 'AI services', 'sparkles'], ['telegram', 'Telegram', 'send'], ['about', 'About', 'info'],
 ]
 
 type Toggles = { [K in keyof AllSettings]: AllSettings[K] extends boolean ? K : never }[keyof AllSettings]
@@ -33,8 +34,14 @@ export function Settings() {
   }
 
   const reset = async () => {
-    const ok = await confirmDialog({ title: 'Reset all settings?', description: 'Your macros stay. The Telegram token is removed.', confirmLabel: 'Reset', danger: true })
-    if (ok) useSettingsStore.getState().resetAll()
+    const ok = await confirmDialog({ title: 'Reset all settings?', description: 'Your macros stay. The Telegram token and the API keys are removed.', confirmLabel: 'Reset', danger: true })
+    if (!ok) return
+    useSettingsStore.getState().resetAll()
+    try {
+      for (const name of ['claude', 'openai'] as const) await useApiKeyStore.getState().save(name, '')
+    } catch (err) {
+      toast('The API keys could not be removed', { type: 'error', description: String(err) })
+    }
   }
 
   return (
@@ -56,6 +63,7 @@ export function Settings() {
             <Section id="storage" title="Storage" desc="Everything stays on this computer.">
               <Row label="Data folder" hint="Macros, settings, statistics and versions"><code className="t-mono t-xs">%APPDATA%\KeyFlow</code></Row>
             </Section>
+            <AiKeys />
             <Telegram />
             <About />
           </div>
@@ -132,6 +140,49 @@ function Engine() {
   )
 }
 
+const KEYS: { name: KeyName; label: string; page: string }[] = [
+  { name: 'claude', label: 'Claude API key', page: 'https://platform.claude.com/settings/keys' },
+  { name: 'openai', label: 'ChatGPT API key', page: 'https://platform.openai.com/api-keys' },
+]
+
+function AiKeys() {
+  const load = useApiKeyStore((s) => s.load)
+  useEffect(() => { void load() }, [load])
+  return (
+    <Section id="ai" title="AI services" desc="For the action “Ask AI”. Ollama runs on your computer and needs no key.">
+      {KEYS.map((key) => <KeyRow key={key.name} {...key} />)}
+    </Section>
+  )
+}
+
+/** A saved key is never shown again, it can only be replaced or removed. */
+function KeyRow({ name, label, page }: (typeof KEYS)[number]) {
+  const saved = useApiKeyStore((s) => s.saved?.[name] ?? false)
+  const [key, setKey] = useState('')
+  const save = async (value: string) => {
+    try {
+      await useApiKeyStore.getState().save(name, value)
+      setKey('')
+      toast(value ? `${label} saved` : `${label} removed`, { type: 'success' })
+    } catch (err) {
+      toast(`${label} not changed`, { type: 'error', description: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  return (
+    <form className="st-row is-stack" onSubmit={(e) => { e.preventDefault(); if (key.trim()) void save(key.trim()) }}>
+      <label className="st-row-label" htmlFor={`st-key-${name}`}>{label}</label>
+      <div className="st-token">
+        <input id={`st-key-${name}`} className="input t-mono grow" type="password" autoComplete="off" spellCheck={false} placeholder={saved ? 'Saved. Paste a new key to replace it' : 'Paste your key'} value={key} onChange={(e) => setKey(e.target.value)} />
+        <Button type="submit" disabled={!key.trim()}>Save</Button>
+        {saved && <Button variant="ghost" icon="trash" tip="Remove key" onClick={() => void save('')} />}
+      </div>
+      <span className="st-row-hint">
+        {saved ? 'Encrypted by Windows, only your account can use it. It is never part of a macro, an export or the log.' : <>You get one at <a href={page} onClick={(e) => { e.preventDefault(); void window.keyflow.app.openExternal(page) }}>{page.replace('https://', '')}</a>. Every question costs money there.</>}
+      </span>
+    </form>
+  )
+}
+
 const BOT_STEPS: [string, string?, string?][] = [
   ['Open Telegram and search for', '@BotFather'], ['Send the command', '/newbot'], ['Enter a display name, for example', 'My KeyFlow Bot'],
   ['Enter a username that ends in “bot”, for example', 'mykeyflow_bot'], ['Copy the token BotFather sends you and paste it above'],
@@ -142,7 +193,7 @@ function Telegram() {
   const setSetting = useSettingsStore((s) => s.setSetting)
   const [visible, setVisible] = useState(false)
   return (
-    <Section id="integrations" title="Telegram" desc="For Telegram actions and triggers">
+    <Section id="telegram" title="Telegram" desc="For Telegram actions and triggers">
       <div className="st-row is-stack">
         <label className="st-row-label" htmlFor="st-token">Bot token</label>
         <div className="st-token">

@@ -16,6 +16,10 @@ regex = "1"
 [target.'cfg(windows)'.dependencies]
 # Needs a C compiler for the target, so the Linux check goes without it
 rquickjs = "0.15"
+# Requests to AI services and Telegram, with the TLS of Windows
+anthropic = { version = "0.5", default-features = false, features = ["native-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "system-proxy"] }
+tokio = { version = "1", features = ["rt", "time"] }
 # Same version as Tauri uses
 windows = { version = "0.62", features = [
     "Foundation_Collections",
@@ -53,5 +57,7 @@ winapi = { version = "0.3", features = [
     "shellapi",
     "stringapiset",
     "winnls",
+    "dpapi",
+    "wincrypt",
 ] }
 

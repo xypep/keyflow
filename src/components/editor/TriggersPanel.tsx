@@ -116,10 +116,13 @@ function Fields({ trigger: { type, config }, set }: FieldsProps) {
 
 function TelegramFields({ text }: { text: (key: string, label: string, placeholder: string) => React.ReactNode }) {
   return <>
-    {text('chatId', 'Chat ID', 'Any chat')}
+    {text('chatId', 'Chat IDs that may start it', 'e.g. 123456789')}
     {text('filterText', 'Message contains', 'Any message')}
-    {/* The engine does not know this trigger */}
-    <p className="tr-note tr-error"><Icon name="alert-circle" size={14} />Not active: KeyFlow cannot receive messages yet, so this trigger never starts the macro.</p>
+    <p className="tr-note"><Icon name="info" size={14} /><span>
+      Anyone can write to a bot, so other chats are ignored. In a group, every member can start the macro. Separate several IDs with commas.
+      The macro gets <code className="t-mono">%telegramText%</code>, <code className="t-mono">%telegramSender%</code> and <code className="t-mono">%telegramChatId%</code>.
+      Messages sent while KeyFlow is closed do not start anything. While this trigger is on, the action “Read Telegram Messages” finds nothing.
+    </span></p>
   </>
 }
 

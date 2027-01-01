@@ -26,7 +26,7 @@ function TokenWarning() {
       marginBottom: '4px',
       lineHeight: '1.5',
     }}>
-      <strong>Bot token missing.</strong> Go to <strong>Settings → Integrations</strong> to paste
+      <strong>Bot token missing.</strong> Go to <strong>Settings → Telegram</strong> to paste
       your BotFather token first.
     </div>
   )
@@ -138,7 +138,7 @@ function ChatIdHelper() {
 
           {!token && (
             <div style={{ marginTop: '8px', fontSize: '11px', color: theme.warning }}>
-              ⚠ Set your bot token in Settings → Integrations first so the URL above is correct.
+              ⚠ Set your bot token in Settings → Telegram first so the URL above is correct.
             </div>
           )}
         </div>

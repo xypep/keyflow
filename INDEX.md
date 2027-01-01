@@ -36,14 +36,15 @@ keyflow/
 │   │   ├── actions/     Config-UIs je Action-Kategorie
 │   │   └── common/      Prompt-Dialog, Speicherhinweis, Pfad-Eingabe
 │   ├── styles/          `base.css` (Design-Tokens und Bausteine aus `design/`), `screens/` je Ansicht, `app.css` (Ergänzungen)
-│   ├── models/          Actions (170 Typen, `action.ts`), Trigger, Seiten, Zustand der Makros
+│   ├── models/          Actions (171 Typen, `action.ts`), Trigger, Seiten, Zustand der Makros
 │   ├── store/           Zustand-Stores
 │   └── services/        Engine-Anbindung, Import (KM, Power Automate, KF v1), Export, Templates, Snapshots, Analytics
+├── SETUP.txt            Frischen PC zum Bauen einrichten
 ├── design/              Design-Vorgabe als klickbares Mockup (nur Referenz)
 ├── rust-engine/src/
 │   ├── executor/        Makro-Ausführung (+ Debug- & Test-Executor), Action-Handler
 │   ├── input/           Keyboard/Mouse via SendInput
-│   ├── triggers/        Hotkey, Timer, File-/Window-/Clipboard-Watch, App-Focus, Typed-String
+│   ├── triggers/        Hotkey, Timer, File-/Window-/Clipboard-Watch, App-Focus, Typed-String, Telegram
 │   ├── recorder/        Low-Level-Hooks → Actions
 │   ├── windows/         Screen-Capture, OCR, Image-Match, UI-Automation
 │   └── nn_engine/       Tensor, Layers (Dense/Conv2D/Dropout/…), Optimizer, Training, Replay-Buffer, Policy, Reward
@@ -59,8 +60,8 @@ keyflow/
 | Bereich | Details |
 |---|---|
 | Makro-Verwaltung | Gruppen, Makros, Editor, Persistenz als JSON in `%APPDATA%\KeyFlow` |
-| Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Telegram, OCR, Image-Match |
-| Triggers | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String. Den Telegram-Trigger kennt die Engine nicht |
+| Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Ask AI (Claude, ChatGPT, Ollama), Approval, Telegram, OCR, Image-Match |
+| Triggers | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String, Telegram (nur eingetragene Chat-IDs) |
 | Tools | Debugger (Step/Continue), Testfenster, Recorder, Dashboard, Insights (Nutzung, Protokoll, Profiler), Snapshots/Diff |
 | Import/Export | `.keyflow` (auch per Doppelklick, mit Rechte-Übersicht), Keyboard Maestro (Import + Export), Power Automate, KeyFlow v1 |
 | Installer | `npx tauri build`, NSIS, Ergänzungen in `src-tauri/installer.nsh` |
@@ -85,7 +86,6 @@ keyflow/
 | Feature | Quelle | Status |
 |---|---|---|
 | **Background Desktop** (Virtual Desktops, `InputContext`, 7 `vdesktop_*`-Actions, Live-Preview) | `docs/superpowers/specs/2026-03-16-background-desktop-design.md` | Nur Feld `execution_target` in `executor/mod.rs:51`; Modul `virtual_desktop/`, Actions, UI fehlen |
-| README / Setup-Anleitung | – | nicht vorhanden |
 | Tests (Unit/Integration) | – | keine |
 | CI / Build-Pipeline | – | keine |
 

@@ -5,7 +5,7 @@
  */
 
 import { v4 as uuid } from 'uuid'
-import { cloneAction, newActionId } from '../models/createAction'
+import { cloneAction, createAction, newActionId } from '../models/createAction'
 import type { MacroAction, MacroTrigger, MacroVariable } from '../store/macroStore'
 import { addImportedMacros } from './importFile'
 
@@ -109,6 +109,27 @@ export const templates: Template[] = [
     ],
     triggers: [{ id: uuid(), type: 'hotkey', enabled: true, config: { key: 'D', modifiers: ['ctrl', 'shift'] } }],
     variables: [{ name: 'dateStr', value: '' }],
+  },
+
+  {
+    id: 'tpl-ask-ai',
+    name: 'Explain Selection with AI',
+    category: 'Text',
+    description: 'Select text and press the hotkey. An AI explains it in a few sentences. Needs an API key in the settings, or Ollama.',
+    actions: [
+      act('copy', {}),
+      act('pause', { duration: 200 }),
+      act('execute_javascript', { script: 'kf.setVariable("selection", kf.getClipboard()); return "ok";', timeout: 5000, variable: 'result' }),
+      act('ask_ai', {
+        ...createAction('ask_ai').params,
+        prompt: 'Explain this text in at most five simple sentences:\n\n%selection%',
+        system: 'Answer in the language of the text. Plain text only, without an introduction.',
+        variable: 'explanation',
+      }),
+      act('alert', { title: 'Explained by AI', message: '%explanation%' }),
+    ],
+    triggers: [{ id: uuid(), type: 'hotkey', enabled: true, config: { key: 'Y', modifiers: ['ctrl', 'shift'] } }],
+    variables: [{ name: 'selection', value: '' }, { name: 'explanation', value: '' }],
   },
 
   // === FILES ===

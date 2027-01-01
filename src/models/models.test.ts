@@ -51,6 +51,8 @@ describe('describeTrigger', () => {
     [trigger('timer', { mode: 'interval', intervalMs: 90000 }), 'every 1.5 min'],
     [trigger('timer', { mode: 'schedule', scheduleDays: [1, 2, 3, 4, 5], scheduleTime: '08:30' }), 'weekdays at 08:30'],
     [trigger('typed_string', { string: ';sig' }), '“;sig”'],
+    [trigger('telegram_message', { chatId: '', filterText: 'go' }), 'Not set'],
+    [trigger('telegram_message', { chatId: '7', filterText: 'go' }), 'chat 7, contains “go”'],
   ])('%#', (t, text) => expect(describeTrigger(t)).toBe(text))
 })
 

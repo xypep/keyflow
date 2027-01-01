@@ -23,7 +23,7 @@ fn get_token(params: &Value) -> Result<String, ExecError> {
     let token = get_str(params, "bot_token", "");
     if token.is_empty() {
         return Err(ExecError::ActionError(
-            "Telegram bot token not configured. Go to Settings → Integrations.".into(),
+            "Telegram bot token not configured. Go to Settings → Telegram.".into(),
         ));
     }
     Ok(token.to_string())

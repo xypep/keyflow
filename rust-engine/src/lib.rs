@@ -5,8 +5,11 @@ mod cancel;
 mod emergency;
 mod events;
 mod input;
+#[cfg(windows)]
+mod http;
 mod logging;
 mod process;
+mod secrets;
 mod executor;
 mod triggers;
 mod windows;
@@ -63,6 +66,11 @@ impl Engine {
         if let Err(e) = emergency::start(move || { engine.emergency_stop(); }) {
             eprintln!("[Emergency] The emergency key does not work: {}", e);
         }
+    }
+
+    /// The file for the encrypted API keys of the user
+    pub fn use_key_file(&self, path: std::path::PathBuf) {
+        secrets::use_file(path);
     }
 
     /// Handle one request. Macros only get started here, their end is an event.
@@ -169,6 +177,15 @@ fn handle_request(method: &str, params: Option<&Value>, engine: &Engine) -> Resu
         }
 
         "emergency_key" => Ok(json!({ "hotkey": emergency::HOTKEY_LABEL })),
+
+        // The page can set keys and see which are there, but never read one
+        "set_api_key" => {
+            let text = |key: &str| params.and_then(|p| p.get(key)).and_then(|v| v.as_str()).unwrap_or("");
+            secrets::set(text("name"), text("key"))?;
+            Ok(secrets::status())
+        }
+
+        "api_keys" => Ok(secrets::status()),
 
         "register_trigger" => {
             let reg_json = match params {

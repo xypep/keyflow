@@ -9,14 +9,14 @@ export interface RunResult {
 
 type EngineEventHandler = (event: string, data: Record<string, unknown>) => void
 
-/** The macro as the engine expects it, for normal, debug and test runs. */
-export function buildMacroPayload(macro: Macro): Record<string, unknown> {
+/** The macro as the engine expects it, for normal, debug and test runs. `values` are variables of this run. */
+export function buildMacroPayload(macro: Macro, values: Record<string, string> = {}): Record<string, unknown> {
   const { telegramBotToken } = useSettingsStore.getState()
   return {
     id: macro.id,
     name: macro.name,
     actions: macro.actions,
-    variables: macro.variables,
+    variables: [...macro.variables.filter((v) => !(v.name in values)), ...Object.entries(values).map(([name, value]) => ({ name, value }))],
     ...(telegramBotToken ? { telegram_bot_token: telegramBotToken } : {}),
   }
 }
@@ -29,6 +29,7 @@ export async function runMacro(
   macro: Macro,
   triggerType: string,
   onEvent?: EngineEventHandler,
+  values?: Record<string, string>,
 ): Promise<RunResult> {
   const { engine } = window.keyflow
   const startTime = Date.now()
@@ -66,7 +67,7 @@ export async function runMacro(
   setMacroRunning(macro.id, true)
   let result: RunResult
   try {
-    await engine.call('execute_macro', { macro: buildMacroPayload(macro) })
+    await engine.call('execute_macro', { macro: buildMacroPayload(macro, values) })
     result = await finished
   } catch (err) {
     result = { status: 'error', error: err instanceof Error ? err.message : String(err) }

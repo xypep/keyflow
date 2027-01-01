@@ -62,7 +62,7 @@ export function describeTrigger({ type, config }: MacroTrigger): string {
     }
     case 'file_watch': return text('path') || 'Not set'
     case 'window_watch': return text('titleContains') ? `“${text('titleContains')}” ${config.onAppear === false ? 'closes' : 'appears'}` : 'Not set'
-    case 'telegram_message': return text('filterText') ? `contains “${text('filterText')}”` : text('chatId') ? `chat ${text('chatId')}` : 'any message'
+    case 'telegram_message': return !text('chatId').trim() ? 'Not set' : `chat ${text('chatId')}${text('filterText') ? `, contains “${text('filterText')}”` : ''}`
     default: return TRIGGERS[type]?.label ?? type
   }
 }

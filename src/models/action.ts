@@ -1,3 +1,5 @@
+import { AI_PROVIDERS } from './ai'
+
 // ─── Action Categories ───────────────────────────────────────
 
 export type ActionCategory =
@@ -144,6 +146,7 @@ export type ActionType =
   // Web (B8 new)
   | 'http_request'
   | 'search_the_web'
+  | 'ask_ai'
   // Text (existing)
   | 'display_text'
   // Text (B14 new)
@@ -159,6 +162,7 @@ export type ActionType =
   | 'select_menu_item'
   // Prompt (existing)
   | 'prompt_for_input'
+  | 'approval'
   | 'prompt_with_list'
   // Prompt (B7 new)
   | 'prompt_for_file'
@@ -524,6 +528,7 @@ export const ACTION_REGISTRY: ActionMeta[] = [
   { type: 'open_url', name: 'Open URL', category: 'web', description: 'Open a URL in the default browser', defaultParams: { url: '' } },
   { type: 'get_url_from_browser', name: 'Get URL from Browser', category: 'web', description: 'Read the current URL from the active browser tab', defaultParams: { variable: 'currentUrl' } },
   { type: 'http_request', name: 'HTTP Request', category: 'web', description: 'Send an HTTP GET/POST request and store response', defaultParams: { url: '', method: 'GET', headers: '', body: '', variable: 'response' } },
+  { type: 'ask_ai', name: 'Ask AI', category: 'web', description: 'Ask Claude, ChatGPT or Ollama and store the answer. The text is sent to that service.', defaultParams: { provider: 'claude', model: AI_PROVIDERS.claude.models[0], ollamaUrl: 'http://localhost:11434', prompt: '', system: '', variable: 'aiAnswer', timeoutSeconds: 300 } },
   { type: 'search_the_web', name: 'Search the Web', category: 'web', description: 'Open default browser with a search query', defaultParams: { query: '', engine: 'google' } },
 
   // ── Text ──
@@ -542,6 +547,7 @@ export const ACTION_REGISTRY: ActionMeta[] = [
   { type: 'select_menu_item', name: 'Select Menu Item', category: 'image', description: 'Select a menu item by path (e.g., File > Save)', defaultParams: { menuPath: '', appName: '' } },
 
   // ── Prompt ──
+  { type: 'approval', name: 'Ask for Approval', category: 'prompt', description: 'The macro waits until you approve or reject. No answer in time counts as rejected.', defaultParams: { title: 'Approval', message: 'Continue with this macro?', timeoutSeconds: 0, onReject: 'stop', variable: 'approved' } },
   { type: 'prompt_for_input', name: 'Prompt for User Input', category: 'prompt', description: 'Show a dialog to get text input from the user', defaultParams: { title: 'Input', message: 'Enter a value:', variable: 'userInput', defaultValue: '' } },
   { type: 'prompt_with_list', name: 'Prompt with List', category: 'prompt', description: 'Show a searchable list for user selection', defaultParams: { title: 'Select', items: '', variable: 'selectedItem' } },
   { type: 'prompt_for_file', name: 'Prompt for File', category: 'prompt', description: 'Show a file picker dialog', defaultParams: { title: 'Select File', fileTypes: '', variable: 'selectedFile' } },

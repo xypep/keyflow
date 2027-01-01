@@ -13,3 +13,5 @@ mod script_vars;
 pub mod window_mgmt;
 pub mod media;
 pub mod telegram;
+#[cfg(windows)]
+pub mod ai;

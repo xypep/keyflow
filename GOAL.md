@@ -152,13 +152,13 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 
 Kommt zuletzt: Scheitert hier etwas, steht die Tauri-Version aus Etappe 5 trotzdem. Keine echten API-Keys oder Bot-Tokens in der VM, Tests laufen gegen einen nachgebauten lokalen Server.
 
-- [ ] TODO #7: Setup-Datei für einen frischen PC (alle Voraussetzungen, per Copy-Paste ausführbar)
-- [ ] TODO #12: Approval-Node, Makro wartet auf Bestätigen/Ablehnen, mit optionalem Timeout (Timeout = abgelehnt)
-- [ ] TODO #18: Ask-AI-Action für Ollama, Claude und ChatGPT, Antwort in eine Variable. API-Keys nicht im Makro, Export oder Log
-- [ ] TODO #10: Template, das die Ask-AI-Action nutzt
-- [ ] TODO #5: Telegram-Trigger in der Engine (`telegram_message`). Nur erlaubte Chat-IDs dürfen auslösen
-- [ ] Offene echte Tests (API-Key, Test-Bot) in `RUN_REPORT.md` als Aufgabe für den Nutzer auflisten
-- [ ] Installer aus Etappe 5 neu bauen
+- [x] TODO #7: Setup-Datei für einen frischen PC (alle Voraussetzungen, per Copy-Paste ausführbar)
+- [x] TODO #12: Approval-Node, Makro wartet auf Bestätigen/Ablehnen, mit optionalem Timeout (Timeout = abgelehnt)
+- [x] TODO #18: Ask-AI-Action für Ollama, Claude und ChatGPT, Antwort in eine Variable. API-Keys nicht im Makro, Export oder Log
+- [x] TODO #10: Template, das die Ask-AI-Action nutzt
+- [x] TODO #5: Telegram-Trigger in der Engine (`telegram_message`). Nur erlaubte Chat-IDs dürfen auslösen
+- [x] Offene echte Tests (API-Key, Test-Bot) in `RUN_REPORT.md` als Aufgabe für den Nutzer auflisten
+- [x] Installer aus Etappe 5 neu bauen
 
 **Fertig wenn:** Tests für jeden Punkt grün, Installer neu gebaut, Ausgabe im Gespräch.
 

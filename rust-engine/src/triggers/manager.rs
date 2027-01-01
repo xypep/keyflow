@@ -10,6 +10,8 @@ use super::app_focus::{AppFocusListener, AppFocusBinding, AppFocusEvent};
 use super::timer::{TimerListener, TimerBinding, TimerMode, TimerEvent};
 use super::file_watch::{FileWatchListener, FileWatchBinding, FileWatchType, FileWatchEvent};
 use super::window_watch::{WindowWatchListener, WindowWatchBinding, WindowWatchEvent};
+#[cfg(windows)]
+use super::telegram::{TelegramBinding, TelegramEvent, TelegramListener};
 use super::clipboard_watch::{ClipboardWatchListener, ClipboardWatchBinding, ClipboardWatchEvent};
 
 /// Trigger registration request from the frontend
@@ -31,6 +33,8 @@ pub struct TriggerManager {
     file_watch: FileWatchListener,
     window_watch: WindowWatchListener,
     clipboard_watch: ClipboardWatchListener,
+    #[cfg(windows)]
+    telegram: TelegramListener,
     event_thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -44,6 +48,8 @@ impl TriggerManager {
             file_watch: FileWatchListener::new(),
             window_watch: WindowWatchListener::new(),
             clipboard_watch: ClipboardWatchListener::new(),
+            #[cfg(windows)]
+            telegram: TelegramListener::new(),
             event_thread: None,
         }
     }
@@ -66,6 +72,12 @@ impl TriggerManager {
         self.file_watch.start(file_tx);
         self.window_watch.start(window_tx);
         self.clipboard_watch.start(clipboard_tx);
+        #[cfg(windows)]
+        let telegram_rx = {
+            let (tx, rx) = mpsc::channel::<TelegramEvent>();
+            self.telegram.start(tx);
+            rx
+        };
 
         // Unified event forwarding thread
         let handle = thread::spawn(move || {
@@ -104,6 +116,23 @@ impl TriggerManager {
                 }
                 while let Ok(e) = clipboard_rx.try_recv() {
                     emit_trigger_event(&events, "clipboard_changed", &e.macro_id, &e.trigger_id, serde_json::json!({}));
+                    got_event = true;
+                }
+
+                #[cfg(windows)]
+                while let Ok(e) = telegram_rx.try_recv() {
+                    match e {
+                        TelegramEvent::Fired { macro_id, trigger_id, message } => {
+                            emit_trigger_event(&events, "telegram_message", &macro_id, &trigger_id, serde_json::json!({
+                                "text": message.text,
+                                "chat_id": message.chat.to_string(),
+                                "sender": message.sender,
+                            }));
+                        }
+                        TelegramEvent::Trouble { macro_id, trigger_id, error } => {
+                            events.emit("trigger_trouble", serde_json::json!({ "macro_id": macro_id, "trigger_id": trigger_id, "error": error }));
+                        }
+                    }
                     got_event = true;
                 }
 
@@ -242,6 +271,11 @@ impl TriggerManager {
                 });
                 Ok(())
             }
+            #[cfg(windows)]
+            "telegram_message" => {
+                self.telegram.bindings().add(TelegramBinding::new(&reg.macro_id, &reg.trigger_id, &reg.config)?);
+                Ok(())
+            }
             // script and execute_macro are not triggers of the engine
             "script" | "execute_macro" => Ok(()),
             unknown => Err(format!("Unknown trigger type: {}", unknown)),
@@ -257,6 +291,8 @@ impl TriggerManager {
         self.file_watch.bindings().remove(macro_id, trigger_id);
         self.window_watch.bindings().remove(macro_id, trigger_id);
         self.clipboard_watch.bindings().remove(macro_id, trigger_id);
+        #[cfg(windows)]
+        self.telegram.bindings().remove(macro_id, trigger_id);
     }
 
     /// Forget all triggers, for a user interface that starts anew
@@ -268,6 +304,8 @@ impl TriggerManager {
         self.file_watch.bindings().clear();
         self.window_watch.bindings().clear();
         self.clipboard_watch.bindings().clear();
+        #[cfg(windows)]
+        self.telegram.bindings().clear();
     }
 
     pub fn stop(&mut self) {
@@ -278,6 +316,8 @@ impl TriggerManager {
         self.file_watch.stop();
         self.window_watch.stop();
         self.clipboard_watch.stop();
+        #[cfg(windows)]
+        self.telegram.stop();
         eprintln!("[Triggers] Manager stopped");
     }
 }

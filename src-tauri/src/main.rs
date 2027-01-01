@@ -242,8 +242,10 @@ fn main() {
                 }
                 queue.push(name, data);
             }));
+            let data = data_dir().ok_or("APPDATA is not set")?;
+            engine.use_key_file(data.join("api-keys.json"));
             engine.start();
-            let storage = Arc::new(Storage::new(data_dir().ok_or("APPDATA is not set")?));
+            let storage = Arc::new(Storage::new(data));
             app.manage(KeyFlow { engine, events, storage, quitting: AtomicBool::new(false), tray: window::TrayBehaviour::default() });
             // Not earlier, the page uses the state right away
             window::create(app)?;

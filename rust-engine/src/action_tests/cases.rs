@@ -475,6 +475,21 @@ fn prompts(lab: &mut Lab) {
         let r = l.run(json!([act("prompt_with_list", json!({ "title": "t", "items": "one\ntwo\n", "variable": "x" }))]), json!({}), &["x"]);
         r.result.clone()?; same(&r.vars[0], "two")?; same(&r.event("prompt_request").unwrap()["items"], &json!(["one", "two"]))
     });
+    lab.works("approval", |l| {
+        for (answer, want) in [("approved", "true"), ("rejected", "false")] {
+            l.answer = json!(answer);
+            vars(l, "approval", json!({ "title": "t", "message": "m", "onReject": "continue", "timeoutSeconds": 20, "variable": "x" }), json!({}), &[("x", want)])?;
+        }
+        ensure(l.run(json!([act("approval", json!({}))]), json!({}), &[]).cancelled, "goes on after a no")
+    });
+    lab.works("ask_ai", |l| {
+        let server = crate::http::stand_in::start(|r| {
+            let question = r.body["messages"][0]["content"].as_str().unwrap_or("").to_string();
+            crate::http::stand_in::reply(200, json!({ "message": { "content": format!("Echo {question}") }, "done_reason": "stop" }))
+        });
+        vars(l, "ask_ai", json!({ "provider": "ollama", "model": "m", "ollamaUrl": server.address, "prompt": "ä %n%", "system": "", "variable": "", "timeoutSeconds": 20 }), json!({ "n": "5" }), &[("aiAnswer", "Echo ä 5")])
+    });
+    lab.note("ask_ai", "gegen einen nachgebauten Server");
     for (kind, what) in [("prompt_for_file", "fragt nur mit einem Textfeld, ohne Dateiauswahl"), ("custom_html_prompt", "zeigt ein Textfeld statt des HTML"), ("prompt_for_screen_rectangle", "zeigt ein Textfeld statt einer Auswahl auf dem Bildschirm")] {
         // The answer arrives, but the page knows only text and list
         lab.stub(kind, what, |l| { l.answer = json!("x"); vars(l, kind, json!({ "title": "t", "html": "<b>x</b>", "variable": "x" }), json!({}), &[("x", "x")])?; Err("PromptDialog.tsx shows a text field".into()) });

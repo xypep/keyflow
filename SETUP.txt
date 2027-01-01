@@ -1,0 +1,73 @@
+﻿KeyFlow auf einem frischen PC einrichten
+========================================
+
+Für Windows 11 und Windows 10 (64 Bit).
+
+NUR BENUTZEN? Dann reicht der fertige Installer KeyFlow_0.1.0_x64-setup.exe,
+alles hier unten ist nur nötig, um KeyFlow selbst zu bauen.
+
+Platzbedarf: etwa 20 GB. Dauer: etwa eine Stunde, das meiste davon ist Warten.
+
+
+SCHRITT 1 - Programme installieren
+----------------------------------
+Startmenü öffnen, "cmd" tippen, Enter. Dann diese Zeilen zusammen kopieren und
+mit Rechtsklick einfügen. Windows fragt ein paar Mal nach Administratorrechten.
+Was schon da ist, wird übersprungen.
+
+winget install --id Git.Git -e --source winget --no-upgrade --accept-package-agreements --accept-source-agreements
+winget install --id OpenJS.NodeJS.24 -e --source winget --no-upgrade --accept-package-agreements --accept-source-agreements
+winget install --id Rustlang.Rustup -e --source winget --no-upgrade --accept-package-agreements --accept-source-agreements
+winget install --id Microsoft.VisualStudio.2022.BuildTools -e --source winget --no-upgrade --accept-package-agreements --accept-source-agreements --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+
+Nur bei Windows 10 zusätzlich (Windows 11 hat es schon):
+
+winget install --id Microsoft.EdgeWebView2Runtime -e --source winget --no-upgrade --accept-package-agreements --accept-source-agreements
+
+Gibt es den Befehl "winget" nicht: im Microsoft Store den "App-Installer"
+installieren oder aktualisieren, dann noch einmal.
+
+
+SCHRITT 2 - Prüfen
+------------------
+Das cmd-Fenster SCHLIESSEN und ein NEUES öffnen, sonst kennt es die neuen
+Programme nicht. Jede Zeile muss eine Version zeigen:
+
+git --version
+node --version
+cargo --version
+
+
+SCHRITT 3 - Holen und bauen
+---------------------------
+Git fragt beim ersten Mal nach den Zugangsdaten für den Forgejo-Server.
+Der erste Build dauert je nach Rechner 5 bis 20 Minuten.
+
+cd /d "%USERPROFILE%"
+git clone --branch feat/tauri http://192.168.10.125:3000/msi-admin/KeyFlow.git
+cd KeyFlow
+npm ci
+npm run build
+
+Der fertige Installer liegt danach hier:
+
+explorer target\release\bundle\nsis
+
+
+ENTWICKELN UND TESTEN
+---------------------
+npm run dev          App starten, Änderungen an der Oberfläche erscheinen sofort
+npm run typecheck    TypeScript prüfen
+npm test             Tests der Oberfläche
+npm run test:rust    Tests der Engine und der App
+
+
+WENN ETWAS KLEMMT
+-----------------
+"link.exe not found"
+    Die C++-Werkzeuge fehlen. Die vierte Zeile aus Schritt 1 wiederholen und
+    den PC neu starten.
+Der PC wird beim Bauen zäh oder der Speicher reicht nicht (unter 8 GB)
+    Vor dem Bauen eingeben:  set CARGO_BUILD_JOBS=1
+"Access is denied" beim Bauen
+    KeyFlow läuft noch. Im Infobereich neben der Uhr beenden.

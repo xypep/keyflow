@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { getActionMeta, type ActionType } from '../models/action'
+import { flattenActions } from '../models/actionInfo'
 import { useMacroStore } from '../store/macroStore'
 import { addImportedMacros, readImportFile } from './importFile'
 import { createFromTemplate, templates } from './templateService'
@@ -37,6 +39,17 @@ describe('import', () => {
 })
 
 describe('templates', () => {
+  it('know every action and every setting they use', () => {
+    for (const template of templates) {
+      for (const { type, params } of flattenActions(template.actions)) {
+        const known = getActionMeta(type as ActionType)?.defaultParams
+        expect(known, `${template.name}: ${type}`).toBeDefined()
+        if (type === 'ask_ai') expect(Object.keys(params).sort()).toEqual(Object.keys(known!).sort())
+      }
+    }
+    expect(templates.filter((t) => t.actions.some((a) => a.type === 'ask_ai'))).not.toEqual([])
+  })
+
   it('can be used twice without sharing ids', () => {
     const template = templates[0]
     const ids = [createFromTemplate(template, 'g'), createFromTemplate(template, 'g')]

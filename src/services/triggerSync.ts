@@ -1,3 +1,4 @@
+import { useSettingsStore } from '../store/settingsStore'
 import { useMacroStore, type Macro, type MacroGroup, type MacroTrigger } from '../store/macroStore'
 import { triggerKey, useTriggerStatusStore } from '../store/triggerStatusStore'
 import { runMacro } from './macroRunner'
@@ -21,6 +22,7 @@ const REQUIRED_CONFIG: Partial<Record<MacroTrigger['type'], string | null>> = {
   file_watch: 'path',
   window_watch: 'titleContains',
   clipboard_changed: null,
+  telegram_message: 'chatId',
 }
 
 export function isMacroActive(macro: Macro, groups: MacroGroup[]): boolean {
@@ -29,6 +31,7 @@ export function isMacroActive(macro: Macro, groups: MacroGroup[]): boolean {
 
 /** All triggers that should be registered. Half configured ones are left out. */
 export function activeTriggers(macros: Macro[], groups: MacroGroup[]): Map<string, Registration> {
+  const { telegramBotToken } = useSettingsStore.getState()
   const result = new Map<string, Registration>()
   for (const macro of macros) {
     if (!isMacroActive(macro, groups)) continue
@@ -44,7 +47,8 @@ export function activeTriggers(macros: Macro[], groups: MacroGroup[]): Map<strin
         macro_id: macro.id,
         trigger_id: trigger.id,
         type: trigger.type,
-        config: trigger.config,
+        // The token belongs to the settings, never to the macro
+        config: trigger.type === 'telegram_message' ? { ...trigger.config, botToken: telegramBotToken } : trigger.config,
       })
     }
   }
@@ -58,6 +62,7 @@ export function activeTriggers(macros: Macro[], groups: MacroGroup[]): Map<strin
 export function startTriggerSync(): () => void {
   const { engine } = window.keyflow
   const registered = new Map<string, string>() // key -> signature
+  const troubles = new Map<string, string>() // key -> reason, of registered triggers
   let lastWanted = ''
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -87,6 +92,7 @@ export function startTriggerSync(): () => void {
           trigger_id: key.slice(separator + 1),
         })
         registered.delete(key)
+        troubles.delete(key)
       } catch (err) {
         console.error(`[TriggerSync] Failed to unregister trigger ${key}:`, err)
       }
@@ -97,15 +103,17 @@ export function startTriggerSync(): () => void {
     for (const [key, registration] of wanted) {
       const signature = signatures.get(key)!
       if (registered.get(key) === signature) continue
+      // Before the call: the first trouble can arrive before its answer
+      registered.set(key, signature)
       try {
         await engine.call('register_trigger', { ...registration })
-        registered.set(key, signature)
       } catch (err) {
+        registered.delete(key)
         errors[key] = cleanError(err)
         console.error(`[TriggerSync] Failed to register trigger ${key}:`, err)
       }
     }
-    useTriggerStatusStore.getState().setErrors(errors)
+    useTriggerStatusStore.getState().setErrors({ ...Object.fromEntries(troubles), ...errors })
   }
 
   // One after the other, changes during a sync are handled by the next one
@@ -120,6 +128,25 @@ export function startTriggerSync(): () => void {
     timer = setTimeout(enqueue, SYNC_DELAY_MS)
   })
 
+  // A new token is for all Telegram triggers
+  const unsubscribeToken = useSettingsStore.subscribe((state, previous) => {
+    if (state.telegramBotToken === previous.telegramBotToken) return
+    clearTimeout(timer)
+    timer = setTimeout(enqueue, SYNC_DELAY_MS)
+  })
+
+  // A trigger can fail later, for example without the internet
+  const unsubscribeTrouble = engine.onEvent((event, data) => {
+    if (event !== 'trigger_trouble') return
+    const { macro_id, trigger_id, error } = data as { macro_id: string; trigger_id: string; error: string | null }
+    const key = triggerKey(macro_id, trigger_id)
+    if (!registered.has(key)) return
+    if (error) troubles.set(key, error)
+    else troubles.delete(key)
+    const { [key]: _, ...others } = useTriggerStatusStore.getState().errors
+    useTriggerStatusStore.getState().setErrors(error ? { ...others, [key]: error } : others)
+  })
+
   const unsubscribePause = useTriggerStatusStore.subscribe((state, previous) => {
     if (state.paused !== previous.paused) enqueue()
   })
@@ -129,6 +156,8 @@ export function startTriggerSync(): () => void {
     clearTimeout(timer)
     unsubscribe()
     unsubscribePause()
+    unsubscribeToken()
+    unsubscribeTrouble()
   }
 }
 
@@ -143,7 +172,7 @@ export function setupTriggerListener(): () => void {
   return window.keyflow.engine.onEvent((event, data) => {
     if (event !== 'trigger_fired') return
 
-    const { macro_id, trigger_type } = data as { macro_id?: string; trigger_type?: string }
+    const { macro_id, trigger_type, text, sender, chat_id } = data as Record<string, string | undefined>
     const { macros, groups, runningMacroIds } = useMacroStore.getState()
     const macro = macros.find((m) => m.id === macro_id)
     if (!macro || useTriggerStatusStore.getState().paused || !isMacroActive(macro, groups)) return
@@ -153,7 +182,10 @@ export function setupTriggerListener(): () => void {
     }
 
     console.log(`[TriggerSync] Trigger fired for macro ${macro.id}`)
-    runMacro(macro, trigger_type ?? 'trigger').then((result) => {
+    const values = trigger_type === 'telegram_message'
+      ? { telegramText: text ?? '', telegramSender: sender ?? '', telegramChatId: chat_id ?? '' }
+      : undefined
+    runMacro(macro, trigger_type ?? 'trigger', undefined, values).then((result) => {
       if (result.status === 'error') {
         console.error(`[TriggerSync] Triggered macro ${macro.id} failed:`, result.error)
       }

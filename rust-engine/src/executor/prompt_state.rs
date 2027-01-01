@@ -1,7 +1,7 @@
 use crate::cancel;
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Response from the prompt dialog
 #[derive(Debug, Clone, PartialEq)]
@@ -56,14 +56,15 @@ impl PromptState {
     }
 
     /// Called from the macro thread, blocks until the answer arrives.
-    /// `None` means that the macro was cancelled.
-    pub fn wait_for_response(&self, id: u64) -> Option<PromptResponse> {
+    /// `None` means that the macro was cancelled or the time is over.
+    pub fn wait_for_response(&self, id: u64, timeout: Option<Duration>) -> Option<PromptResponse> {
+        let start = Instant::now();
         let mut inner = self.inner.lock().unwrap();
         loop {
             if let Some(answer) = inner.answers.remove(&id) {
                 return Some(answer);
             }
-            if cancel::is_cancelled() {
+            if cancel::is_cancelled() || timeout.is_some_and(|t| start.elapsed() >= t) {
                 inner.open.retain(|open| *open != id);
                 return None;
             }
@@ -88,8 +89,8 @@ mod tests {
         // Both answers are there before anybody waits
         assert!(state.send_response(Some(b), "for b".into(), false));
         assert!(state.send_response(None, "for a".into(), false));
-        assert_eq!(state.wait_for_response(a), answer("for a"));
-        assert_eq!(state.wait_for_response(b), answer("for b"));
+        assert_eq!(state.wait_for_response(a, None), answer("for a"));
+        assert_eq!(state.wait_for_response(b, None), answer("for b"));
     }
 
     #[test]
@@ -99,6 +100,14 @@ mod tests {
         let a = state.open();
         assert!(state.send_response(Some(a), "1".into(), false));
         assert!(!state.send_response(Some(a), "2".into(), false));
-        assert_eq!(state.wait_for_response(a), answer("1"));
+        assert_eq!(state.wait_for_response(a, None), answer("1"));
+    }
+
+    #[test]
+    fn nobody_can_answer_after_the_timeout() {
+        let state = PromptState::new();
+        let a = state.open();
+        assert_eq!(state.wait_for_response(a, Some(Duration::from_millis(100))), None);
+        assert!(!state.send_response(Some(a), "late".into(), false));
     }
 }

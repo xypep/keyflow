@@ -10,7 +10,7 @@
 | 3b – Redesign | ✅ | Alle Ansichten nach `design/`, hell und dunkel, mit Startanimation. 107 Rust- und 97 Frontend-Tests grün, Smoke-Test 6 von 6 |
 | 4 – Automatischer Action-Test | ✅ | 169 Actions: 106 ok, 0 fehlgeschlagen, 48 Stubs, 15 übersprungen. Alle 7 Trigger-Arten und der Not-Aus laufen, rund 25 Fehler behoben. Offen: seltener Tippfehler bei `€` in Notepad |
 | 5 – Release-Build | ✅ | Installer mit 4,1 MB. Doppelklick auf `.keyflow` zeigt eine Vorschau mit Rechte-Übersicht. Installation, Update und Deinstallation in der VM geprüft |
-| 6 – Kleine Features | offen | |
+| 6 – Kleine Features | 🟡 | Ask AI, Approval, Telegram-Trigger, AI-Template und Setup-Datei sind fertig und gegen einen nachgebauten Server getestet. Installer neu gebaut. Es fehlen die Tests mit echtem API-Key und Test-Bot |
 
 ## Baseline (Etappe 1, 2026-12-30)
 
@@ -262,7 +262,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | 7 Trigger-Arten, nach dem App-Start angelegt | ✅ In der laufenden App über die Oberfläche angelegt und von außen ausgelöst: Hotkey, Text, App-Fokus, Datei, Fenster und Zwischenablage je genau ein Start, Timer im eingestellten Takt |
 | Not-Aus in langer Pause und Endlosschleife | ✅ Engine hält 2 bis 6 ms nach dem Tastendruck an, die Oberfläche zeigt es nach 0,1 bis 0,5 s |
 | Lücke `activate_neural_network` | ✅ bestätigt, die Engine kennt sie nicht |
-| Lücke Telegram-Trigger | ✅ bestätigt: `Unknown trigger type: telegram_message`. Der Editor sagt das jetzt auch |
+| Lücke Telegram-Trigger | ✅ bestätigt: `Unknown trigger type: telegram_message`. In Etappe 6 geschlossen |
 | Stubs B10 und B11 | ✅ bestätigt: 13 Browser- und 11 Bild-Actions |
 
 `set_audio_device`, `toggle_mute` und die Medientasten sollten laut Plan übersprungen werden. Die VM hat ein Audiogerät, deshalb liefen sie doch.
@@ -286,6 +286,8 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 - Nicht getestet: Telegram (kein Token), Helligkeit und Auflösung (der Bildschirm der VM kann beides nicht).
 
 ### Tabelle
+
+Stand nach Etappe 6, mit den beiden neuen Actions `approval` und `ask_ai`.
 
 | Action | ok | failed | stub | skipped (VM) | Anmerkung |
 |---|:-:|:-:|:-:|:-:|---|
@@ -401,6 +403,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `open_url` | x |  |  |  |  |
 | `get_url_from_browser` | x |  |  |  |  |
 | `http_request` | x |  |  |  |  |
+| `ask_ai` | x |  |  |  | gegen einen nachgebauten Server |
 | `search_the_web` | x |  |  |  |  |
 | `display_text` | x |  |  |  |  |
 | `highlight_location` |  |  | x |  | keine Anzeige, meldet einen Fehler |
@@ -411,6 +414,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `ocr_screen_region` | x |  |  |  |  |
 | `click_ui_element` | x |  |  |  |  |
 | `select_menu_item` | x |  |  |  |  |
+| `approval` | x |  |  |  |  |
 | `prompt_for_input` | x |  |  |  |  |
 | `prompt_with_list` | x |  |  |  |  |
 | `prompt_for_file` |  |  | x |  | fragt nur mit einem Textfeld, ohne Dateiauswahl |
@@ -458,7 +462,7 @@ Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder e
 | `telegram_reply_to_message` |  |  |  | x | kein Bot-Token in der VM |
 | `import_error` | x |  |  |  | Platzhalter, wird übersprungen |
 | `activate_neural_network` |  |  | x |  | der Agent hat eine eigene Seite, meldet einen Fehler |
-| **Summe: 169** | **106** | **0** | **48** | **15** | |
+| **Summe: 171** | **108** | **0** | **48** | **15** | |
 
 ### Testausgabe
 
@@ -533,3 +537,89 @@ npx tsc --noEmit             0 Fehler
 App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed
 Funktionen auf dem Desktop   23 Prüfungen, 0 failed
 ```
+
+## Kleine Features (Etappe 6, 2027-01-01)
+
+### Anforderungen
+
+| Punkt | Ergebnis |
+|---|---|
+| Setup-Datei (TODO #7) | ✅ `SETUP.txt`, Blöcke zum Einfügen in `cmd`. Geprüft in dieser VM: Installationszeilen (alles war schon da und wurde übersprungen), frische Kopie, `npm ci` und der Build der Oberfläche. Auf einem wirklich leeren PC lief sie noch nicht |
+| Approval (TODO #12) | ✅ Action „Ask for Approval“. Nur ein Klick auf „Approve“ zählt, alles andere ist ein Nein: Ablehnen, Esc, Schließen, Zeitablauf. Danach endet das Makro oder läuft mit `approved = false` weiter |
+| Ask AI (TODO #18) | ✅ Claude, ChatGPT und Ollama, Antwort in eine Variable. Not-Aus und Zeitlimit brechen die Anfrage ab |
+| API-Keys nicht in Makro, Export, Log | ✅ Windows verschlüsselt sie (DPAPI) in `%APPDATA%\KeyFlow\api-keys.json`. Die Oberfläche kann einen Key setzen und löschen, aber nie auslesen |
+| Template (TODO #10) | ✅ „Explain Selection with AI“: Text markieren, Strg+Umschalt+Y |
+| Telegram-Trigger (TODO #5) | ✅ Nur eingetragene Chat-IDs starten das Makro. Ein leeres Feld heißt „niemand“, vorher stand dort „Any chat“ |
+| Installer neu gebaut | ✅ 5,3 MB (vorher 4,1, der Zuwachs kommt von den AI-Anfragen). Installation, Doppelklick, Update und Deinstallation erneut geprüft. Der Build dauerte 10 Minuten, weil viele neue Pakete dazukamen |
+
+### Entscheidungen
+
+- **Claude** läuft über das offizielle Rust-Paket von Anthropic (`anthropic`), ChatGPT und Ollama über einfache Anfragen. Die Adressen von Claude und ChatGPT stehen fest im Programm, ein fremdes Makro kann den Key also nicht an einen anderen Server schicken.
+- **Modell** ist ein freies Textfeld mit Vorschlägen. Vorgabe für Claude ist `claude-opus-5-6`. Dieses Modell setzt voraus, dass Anthropic Anfragen 30 Tage speichern darf.
+- **Ausweichmodell:** Lehnt ein Claude-Modell der Reihe 5 eine harmlose Frage ab, darf laut Anfrage ein anderes Claude-Modell antworten (`fallbacks: "default"`).
+- Eine Antwort hat höchstens 16.000 Tokens. Abgeschnittene, leere und abgelehnte Antworten sind Fehler, damit ein Makro nicht mit halbem Text weitermacht.
+- **Approval** nimmt keine Tastendrücke an, solange niemand einen Knopf ausgewählt hat. Das Fenster kann mitten beim Tippen aufgehen.
+- **Telegram:** Nachrichten, die vor dem Start von KeyFlow kamen, starten nichts. Das Makro bekommt `%telegramText%`, `%telegramSender%` und `%telegramChatId%`. Ohne Trigger fragt KeyFlow bei Telegram nicht nach.
+- Debug-Builds lassen sich mit `KEYFLOW_TEST_SERVICES` auf einen nachgebauten Server umlenken. Im Release gibt es das nicht.
+
+### Aufgabe für den Nutzer: echte Tests
+
+| Test | So geht es | Richtig ist |
+|---|---|---|
+| Claude | Settings → AI services, Key einfügen. Dann das Template „Explain Selection with AI“ anlegen, einschalten, Text markieren, Strg+Umschalt+Y | Die Antwort erscheint im Fenster |
+| ChatGPT | Settings → AI services, Key einfügen. In „Ask AI“ den Dienst ChatGPT wählen | Antwort in der Variable. Die vorgeschlagenen Modellnamen stammen aus der Doku von OpenAI und sind ungetestet |
+| Ollama | Ollama starten, `ollama pull llama3.2`, Dienst Ollama wählen | Antwort ohne Internet |
+| Telegram-Trigger | Bot bei @BotFather anlegen, Token unter Settings → Telegram, Trigger mit der eigenen Chat-ID anlegen, dem Bot schreiben | Das Makro startet in 1 bis 2 Sekunden. Von einem anderen Konto aus passiert nichts |
+| Telegram-Actions | „Send Telegram Message“ an die eigene Chat-ID | Die Nachricht kommt an (TODO #4, nie mit echtem Bot getestet) |
+
+### Offen
+
+- Der Telegram-Token liegt weiter unverschlüsselt in `settings.json`. Die Ablage für die API-Keys könnte ihn mit übernehmen.
+- Solange ein Telegram-Trigger an ist, findet „Read Telegram Messages“ keine Nachrichten. Telegram gibt jede Nachricht nur einmal heraus. Der Trigger weist darauf hin.
+- In einer Telegram-Gruppe darf jedes Mitglied das Makro starten, geprüft wird nur die Gruppe.
+- Programme, die unter demselben Windows-Konto laufen, können die API-Keys entschlüsseln. Davor schützt DPAPI nicht.
+
+### Testausgabe
+
+```
+cargo test --workspace       14 (App) + 113 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
+Action-Test auf dem Desktop  171 Actions: 108 ok, 0 failed, 48 stub, 15 skipped (74 s)
+npx vitest run               15 Dateien, 119 passed
+npx tsc --noEmit             0 Fehler
+cargo check (Linux)          0 Fehler
+Neue Features in der App     23 Prüfungen, 0 failed
+Trigger und Not-Aus          22 Prüfungen, 0 failed
+App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed
+Funktionen auf dem Desktop   23 Prüfungen, 0 failed
+Installer und Doppelklick    20 Prüfungen, 0 failed
+```
+
+## Abschluss
+
+### Offene Punkte aus allen Etappen
+
+1. Echte Tests mit API-Key und Test-Bot, siehe oben.
+2. `type_text` tippt in Notepad selten ein falsches Zeichen statt `€`.
+3. 43 Actions fehlen und melden das als Fehler, 5 arbeiten nur zum Teil. Die größten Gruppen sind Browser (13) und Bildbearbeitung (11).
+4. Der Installer ist nicht signiert, Windows warnt vor einer heruntergeladenen Datei.
+5. Im Leerlauf 126 MB und 3 % eines Kerns: Die Trigger-Arten fragen auch dann ab, wenn kein Makro sie benutzt.
+6. „Where it runs“ (nur in bestimmten Programmen) wird gespeichert, aber nicht beachtet.
+7. Der CI-Workflow lief noch nie, und `feat/tauri` liegt nur auf dieser VM.
+
+### Vorschläge für die nächsten Schritte
+
+1. `feat/tauri` auf den Forgejo-Server schieben. Das ist auch die einzige Sicherung, und Schritt 3 in `SETUP.txt` braucht es.
+2. Telegram-Token verschlüsseln und ungenutzte Trigger schlafen legen, beides klein.
+3. Browser-Actions (B10) oder den MCP-Server (TODO #14) angehen.
+
+### Commits
+
+- `97dc64a` Stage 1: Baseline build and smoke test on Windows
+- `6101e4a` Stage 2: Live triggers, emergency stop, background runs and tests
+- `e2763e6` Stage 3a: Port to Tauri 2
+- `dd104e2` Stage 3b: Redesign
+- `a672306` Stage 4: Automatic action test
+- `48231d9` Stage 4: Missing actions report an error
+- `ee763bb` Stage 5: Installer and .keyflow files
+- `ccef588` Stage 5: Only clean up files from the downloads folder
+- Der Commit mit diesem Bericht: „Stage 6: Ask AI, approval, Telegram trigger and setup file“

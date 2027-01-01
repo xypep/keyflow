@@ -1,5 +1,5 @@
 import { MacroAction } from '../../store/macroStore'
-import { inputStyle, labelStyle, textareaStyle } from './styles'
+import { inputStyle, labelStyle, selectStyle, textareaStyle } from './styles'
 
 interface ActionConfigProps {
   action: MacroAction
@@ -44,6 +44,34 @@ export function PromptActionConfig({ action, onChange }: ActionConfigProps) {
               onChange={(e) => onChange({ variable: e.target.value })}
               style={{ ...inputStyle, width: '140px' }}
             />
+          </div>
+        </div>
+      )
+    case 'approval':
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <label style={{ ...labelStyle, width: '90px' }}>Dialog title:</label>
+            <input aria-label="Dialog title" value={(action.params.title as string) ?? ''} onChange={(e) => onChange({ title: e.target.value })} placeholder="Approval" style={{ ...inputStyle, flex: 1 }} />
+          </div>
+          <label style={labelStyle}>What is this about?</label>
+          <textarea aria-label="Message" value={(action.params.message as string) ?? ''} onChange={(e) => onChange({ message: e.target.value })} placeholder="Send this answer? %aiAnswer%" style={textareaStyle} />
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <label style={{ ...labelStyle, width: '90px' }}>Wait at most:</label>
+            <input aria-label="Wait at most seconds" type="number" min={0} value={Number(action.params.timeoutSeconds ?? 0)} onChange={(e) => onChange({ timeoutSeconds: Math.max(0, Number(e.target.value)) })} style={{ ...inputStyle, width: '80px' }} />
+            <span style={labelStyle}>{Number(action.params.timeoutSeconds ?? 0) > 0 ? 'seconds, then it counts as rejected' : 'seconds (0 = no limit)'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <label style={{ ...labelStyle, width: '90px' }}>If rejected:</label>
+            <select aria-label="If rejected" value={(action.params.onReject as string) || 'stop'} onChange={(e) => onChange({ onReject: e.target.value })} style={{ ...selectStyle, flex: 1 }}>
+              <option value="stop">Stop the macro</option>
+              <option value="continue">Continue, the variable says false</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <label style={{ ...labelStyle, width: '90px' }}>Store in:</label>
+            <input aria-label="Store in" value={(action.params.variable as string) ?? ''} onChange={(e) => onChange({ variable: e.target.value })} placeholder="approved" style={{ ...inputStyle, width: '140px' }} />
+            <span style={labelStyle}>true or false</span>
           </div>
         </div>
       )

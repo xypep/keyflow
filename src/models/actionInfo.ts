@@ -218,6 +218,10 @@ export function describeAction(action: MacroAction): string {
     case 'select_menu_item':
       return (action.params.menuPath as string) || ''
     // Prompt summaries
+    case 'approval': {
+      const seconds = Number(action.params.timeoutSeconds ?? 0)
+      return `${action.params.message || action.params.title || 'Approve?'}${seconds > 0 ? ` (${seconds} s)` : ''}`
+    }
     case 'prompt_for_input':
       return `→ ${action.params.variable || 'userInput'}`
     case 'prompt_with_list':
@@ -325,6 +329,10 @@ export function describeAction(action: MacroAction): string {
     case 'http_request': {
       const url = (action.params.url as string) || ''
       return `${action.params.method || 'GET'} ${url.length > 30 ? url.slice(0, 30) + '…' : url}`
+    }
+    case 'ask_ai': {
+      const question = (action.params.prompt as string) || '(no question)'
+      return `${action.params.model || 'no model'}: ${question.length > 40 ? question.slice(0, 40) + '…' : question} → ${action.params.variable || 'aiAnswer'}`
     }
     case 'search_the_web':
       return `${action.params.engine || 'google'}: "${action.params.query || ''}"`

@@ -60,7 +60,7 @@ pub struct MacroDefinition {
     pub variables: Vec<MacroVariable>,
     #[serde(default = "default_execution_target")]
     pub execution_target: String,
-    /// Bot token injected by the frontend from Settings → Integrations
+    /// Bot token injected by the frontend from Settings → Telegram
     #[serde(default)]
     pub telegram_bot_token: Option<String>,
 }
@@ -219,22 +219,29 @@ pub(crate) fn sleep_ms(ms: u64) -> Result<(), ExecError> {
     cancel::sleep(Duration::from_millis(ms)).map_err(|_| ExecError::Cancelled)
 }
 
-/// Show a dialog in the user interface and wait for the answer
-fn ask(
+/// Show a dialog in the user interface and wait for the answer. Closing the
+/// dialog ends the macro.
+fn ask(events: &Events, prompt_state: &Arc<PromptState>, request: Value) -> Result<String, ExecError> {
+    ask_for(events, prompt_state, request, None)?.ok_or(ExecError::Cancelled)
+}
+
+/// `None` if the dialog was closed or nobody answered in time
+fn ask_for(
     events: &Events,
     prompt_state: &Arc<PromptState>,
     mut request: Value,
-) -> Result<String, ExecError> {
+    timeout: Option<Duration>,
+) -> Result<Option<String>, ExecError> {
     let id = prompt_state.open();
     request["prompt_id"] = id.into();
     events.emit("prompt_request", request);
-    match prompt_state.wait_for_response(id) {
-        Some(answer) if !answer.cancelled => Ok(answer.value),
-        Some(_) => Err(ExecError::Cancelled),
+    match prompt_state.wait_for_response(id, timeout) {
+        Some(answer) => Ok((!answer.cancelled).then_some(answer.value)),
         None => {
-            // The macro was stopped, close the dialog
+            // The macro was stopped or the time is over, close the dialog
             events.emit("prompt_closed", serde_json::json!({ "prompt_id": id }));
-            Err(ExecError::Cancelled)
+            check_cancelled()?;
+            Ok(None)
         }
     }
 }
@@ -755,6 +762,44 @@ fn run_action(
             Ok(())
         }
 
+        "approval" => {
+            let variable = filled(params, "variable", "approved");
+            let seconds = get_i64(params, "timeoutSeconds", 0).clamp(0, 7 * 24 * 3600) as u64;
+            let timeout = (seconds > 0).then(|| Duration::from_secs(seconds));
+            eprintln!("[Executor] Waiting for approval, timeout {} s", seconds);
+
+            // Only a clear yes counts, everything else is a no
+            let approved = ask_for(events, prompt_state, serde_json::json!({
+                "type": "approval",
+                "title": get_str(params, "title", "Approval"),
+                "message": get_str(params, "message", ""),
+                "timeoutSeconds": seconds,
+            }), timeout)?.as_deref() == Some("approved");
+            eprintln!("[Executor] Approved: {}", approved);
+            vars.insert(variable.to_string(), approved.to_string());
+            if approved || get_str(params, "onReject", "stop") == "continue" { Ok(()) } else { Err(ExecError::Cancelled) }
+        }
+
+        // ── AI ──
+        "ask_ai" => {
+            #[cfg(windows)]
+            {
+                let provider = get_str(params, "provider", "claude");
+                let answer = actions::ai::ask(&actions::ai::Question {
+                    provider,
+                    model: get_str(params, "model", ""),
+                    prompt: get_str(params, "prompt", ""),
+                    system: get_str(params, "system", ""),
+                    ollama_url: filled(params, "ollamaUrl", "http://localhost:11434"),
+                    timeout: Duration::from_secs(get_i64(params, "timeoutSeconds", 300).clamp(1, 3600) as u64),
+                })?;
+                vars.insert(filled(params, "variable", "aiAnswer").to_string(), answer);
+                Ok(())
+            }
+            #[cfg(not(windows))]
+            Err(ExecError::ActionError("Not supported on this platform".to_string()))
+        }
+
         // ── B1: Control Flow gaps ──
         "break_from_loop" => Err(ExecError::Break),
         "continue_loop" => Err(ExecError::Continue),
@@ -1094,6 +1139,11 @@ fn run_action(
 
 pub fn get_str<'a>(params: &'a Value, key: &str, default: &'a str) -> &'a str {
     params.get(key).and_then(|v| v.as_str()).unwrap_or(default)
+}
+
+/// Like `get_str`, but a field that was left empty gets the default as well
+fn filled<'a>(params: &'a Value, key: &str, default: &'a str) -> &'a str {
+    Some(get_str(params, key, default)).filter(|s| !s.trim().is_empty()).unwrap_or(default)
 }
 
 /// Whole number, also from text: "%n%" has become "5" by now
