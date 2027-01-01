@@ -201,7 +201,7 @@ Variante B ist robuster: ein Fehler in Etappe 3 blockiert nicht den ganzen Lauf,
 
 ---
 
-# Lauf 2 – MCP-Server, Obsidian-Plugin, Mauspfad (Etappen 7–12)
+# Lauf 2 – MCP-Server, Obsidian-Plugin, Mauspfad, Auto-Update (Etappen 7–13)
 
 > Stand: 2027-01-01 · Basis: Ergebnis von Lauf 1 in [`RUN_REPORT.md`](RUN_REPORT.md) (Etappen 1–5 ✅, 6 🟡)
 > Regeln, Sperrliste und „skipped (VM)“ aus Abschnitt 2 gelten weiter. Arbeitsbranch bleibt `feat/tauri`.
@@ -306,7 +306,61 @@ Grundlage: [`TODO.md`](TODO.md) Abschnitt 5.
 
 **Fertig wenn:** Bewegung in der VM gemessen (Zwischenpositionen, Dauer), Tests grün.
 
-### Etappe 12 – Release + Abschluss · **S**
+### Etappe 12 – Auto-Update mit Rollback · **M**
+
+**Ansatz (entschieden 2027-01-01):** offizielles `tauri-plugin-updater` für Prüfen, Laden und Signatur-Check **plus** eigener kleiner Updater-Prozess für Backup, Health-Check und Rollback. Vor dem Coden kurz gegenprüfen, ob Velopack das einfacher löst, und Vor-/Nachteile in `RUN_REPORT.md` festhalten (Ausgangslage: Velopack ersetzt Tauris Installer → `.keyflow`-Verknüpfung müsste neu gelöst werden).
+
+**Zentrale Config-Datei:**
+- [ ] `%APPDATA%\KeyFlow\config.toml` als „Main-Datei“ für Variablen, die man von Hand ändert (TOML, weil Kommentare möglich sind). Vorlage mit Erklärungen als `config.default.toml` im Repo, wird beim ersten Start kopiert
+- [ ] Update-Einstellungen darin, z. B.:
+  ```toml
+  [update]
+  check_on_start = true
+  # "github", "forgejo" oder "forgejo_then_github"
+  source = "forgejo_then_github"
+  github_repo = "xypep/keyflow"
+  forgejo_url = "http://<mini-pc>:3000"
+  forgejo_repo = "xypep/keyflow"
+  timeout_seconds = 5
+  ```
+- [ ] Forgejo-Token (falls das Repo privat ist) **nicht** in `config.toml`, sondern in der DPAPI-Ablage
+- [ ] Ungültige Config: Standardwerte nutzen, Fehler ins Log, App startet trotzdem
+
+**1. Update-Check**
+- [ ] Beim App-Start einmal im Hintergrund prüfen (blockiert den Start nicht), Quelle laut `config.toml`
+- [ ] Forgejo/GitHub nicht erreichbar oder Zeitlimit: **still überspringen**, nichts anzeigen, nur ins Log. Bei `forgejo_then_github` dann GitHub versuchen
+- [ ] Nur bei neuerer Version ein Hinweis mit Button „Update now“
+
+**2. Update**
+- [ ] Release-Asset laden, **Signatur prüfen** (Tauri-Updater, Ed25519) und zusätzlich SHA-256. Privater Signaturschlüssel nur als Umgebungsvariable beim Build, nie im Repo
+- [ ] Separater Updater-Prozess: App beenden, alte Version + Settings in Backup-Ordner, neue Version einsetzen, starten. User-Settings und `config.toml` nie überschreiben
+
+**3. Health-Check**
+- [ ] Neue Version meldet dem Updater nach erfolgreichem Start „OK“
+- [ ] OK: Backup und temporäre Dateien löschen
+- [ ] Absturz oder keine Meldung innerhalb von 30 s: Rollback
+
+**4. Rollback**
+- [ ] Neue Version beenden und entfernen, alte Version samt Settings wiederherstellen und starten
+- [ ] Fehlgeschlagene Version merken und nicht erneut anbieten
+- [ ] Fehler in `%APPDATA%\KeyFlow\logs\update.log`
+
+**5. UI-Texte (Englisch)**
+- [ ] Erfolg: „Updated to version X.“
+- [ ] Fehler: „Update to X failed. Version Y was restored.“
+
+**Tests** (gegen einen **nachgebauten Release-Server in der VM**, weil die VM vom Heimnetz getrennt ist):
+- [ ] Erfolgreiches Update von Version N auf N+1, Settings und `config.toml` bleiben erhalten
+- [ ] Kaputte Version 1: stürzt beim Start ab → Rollback nachgewiesen
+- [ ] Kaputte Version 2: startet, meldet aber nie „OK“ → Rollback nach 30 s nachgewiesen
+- [ ] Manipulierter Download (falsche Signatur bzw. Prüfsumme) → wird nicht installiert
+- [ ] Server aus / nicht erreichbar → keine Meldung, App startet normal, Eintrag im Log
+- [ ] `forgejo_then_github`: Forgejo aus → GitHub-Quelle wird genutzt
+- [ ] Fehlgeschlagene Version wird beim nächsten Start nicht erneut angeboten
+
+**Fertig wenn:** alle Tests oben bestanden und ausgegeben, insbesondere beide Rollback-Fälle mit Log-Auszug.
+
+### Etappe 13 – Release + Abschluss · **S**
 
 - [ ] Installer neu bauen, in der VM installieren, Update über die alte Version prüfen
 - [ ] Automatischen Action-Test aus Etappe 4 wiederholen (Regression), inkl. Obsidian-Actions
@@ -319,7 +373,7 @@ Grundlage: [`TODO.md`](TODO.md) Abschnitt 5.
 ## 7.3 `/goal`-Bedingung für Lauf 2
 
 ```text
-Follow GOAL.md section "Lauf 2" on branch feat/tauri. Work through stages 7-12 in order, committing after each stage with the stage number in the title. The goal is met when you have printed in this conversation: (1) the RUN_REPORT.md section for Lauf 2 showing a status for every stage 7-12, (2) the output of `cargo test --workspace` and `npx vitest run` from the final commit, (3) the end-to-end MCP test results from stages 8 and 9, and (4) `git status` showing a clean tree and the successful push of feat/tauri to the github remote. Never run actions on the GOAL.md block list, never push to main, never disable tests, never write API keys or tokens into files or commits. A stage that cannot be completed is marked failed in RUN_REPORT.md with a reason instead of being retried forever. Or stop after 200 turns.
+Follow GOAL.md section "Lauf 2" on branch feat/tauri. Work through stages 7-13 in order, committing after each stage with the stage number in the title. The goal is met when you have printed in this conversation: (1) the RUN_REPORT.md section for Lauf 2 showing a status for every stage 7-13, (2) the output of `cargo test --workspace` and `npx vitest run` from the final commit, (3) the end-to-end MCP test results from stages 8 and 9 and both rollback tests from stage 12, and (4) `git status` showing a clean tree and the successful push of feat/tauri to the github remote. Never run actions on the GOAL.md block list, never push to main, never disable tests, never write API keys or tokens into files or commits. A stage that cannot be completed is marked failed in RUN_REPORT.md with a reason instead of being retried forever. Or stop after 200 turns.
 ```
 
 Bei Problemen wieder Variante B (eine Etappe pro Session), Etappe 8 mit 80 Turns.

@@ -27,6 +27,7 @@
 | 18 | **NEU:** Ask-AI-Action (Ollama, Claude, ChatGPT) | ✅ | `rust-engine/src/executor/actions/ai.rs`, Keys verschlüsselt in `rust-engine/src/secrets.rs` |
 | 19 | **NEU:** Verlauf auch für Trigger-Läufe | ✅ | Dashboard zeigt Auslöser, Dauer und Fehler (`ExecutionLog.tsx`) |
 | 20 | **NEU:** Rechte-Übersicht beim Import | ✅ | `src/models/permissions.ts` |
+| 21 | **NEU:** Auto-Update mit Rollback, Quelle (GitHub/Forgejo) in `config.toml` wählbar | ⏳ | geplant: GOAL.md Lauf 2, Etappe 12 |
 
 ## 2. Geplante Actions (Windows) – was noch fehlt
 
