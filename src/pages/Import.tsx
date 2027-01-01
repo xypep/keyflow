@@ -8,6 +8,7 @@ import { openMacro } from '../services/runtime'
 import { useMacroStore } from '../store/macroStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { useUiStore } from '../store/uiStore'
+import type { OpenedFile } from '../types/keyflow'
 import { plural } from '../utils/format'
 
 const ICONS: Record<ImportSource, IconName> = { keyflow: 'package', km: 'keyboard', pa: 'workflow', v1: 'history' }
@@ -20,20 +21,20 @@ export function Import() {
   const [left, setLeft] = useState(new Set<number>())
   const [groupId, setGroupId] = useState(NEW_GROUP)
   const [over, setOver] = useState(false)
-  /** Number of the file if it was opened in Windows. Only those can be cleaned up. */
-  const [openedId, setOpenedId] = useState<number | null>(null)
+  /** Set if the file was opened in Windows */
+  const [fromWindows, setFromWindows] = useState<OpenedFile | null>(null)
   const opened = useUiStore((s) => s.openedFile)
   const { trashImported, setSetting } = useSettingsStore()
   const groups = useMacroStore((s) => s.groups)
   const picker = useRef<HTMLInputElement>(null)
 
-  const reset = () => { setFile(null); setPreview(null); setLeft(new Set()); setOpenedId(null) }
+  const reset = () => { setFile(null); setPreview(null); setLeft(new Set()); setFromWindows(null) }
   const failed = (err: unknown) => setPreview({ source, macros: [], details: [], unsupported: 0, warnings: [], errors: [err instanceof Error ? err.message : String(err)] })
-  const read = async (chosen: File | undefined, id: number | null = null) => {
+  const read = async (chosen: File | undefined, from: OpenedFile | null = null) => {
     if (!chosen) return
     setLeft(new Set())
     setFile(chosen)
-    setOpenedId(id)
+    setFromWindows(from)
     try {
       const result = await readImportFile(chosen, source)
       setPreview(result)
@@ -46,7 +47,7 @@ export function Import() {
     if (!opened) return
     useUiStore.setState({ openedFile: null })
     window.keyflow.app.readOpenedFile(opened.id).then(
-      (data) => read(new File([data], opened.name), opened.id),
+      (data) => read(new File([data], opened.name), opened),
       (err) => { reset(); setFile(new File([], opened.name)); failed(err) },
     )
   }, [opened])
@@ -62,7 +63,7 @@ export function Import() {
   const finish = () => {
     const ids = addImportedMacros(macros, groupId === NEW_GROUP ? { name: file!.name.replace(/\.\w+$/, '') } : { id: groupId })
     toast(`${plural(ids.length, 'macro')} imported`, { type: 'success', description: 'They are disabled until you switch them on.' })
-    if (openedId !== null && trashImported) void cleanUp(openedId, file!.name)
+    if (fromWindows?.inDownloads && trashImported) void cleanUp(fromWindows.id, fromWindows.name)
     reset()
     if (ids.length === 1) openMacro(ids[0])
     else useUiStore.getState().go('macros')
@@ -82,7 +83,7 @@ export function Import() {
         <div className="im-grid">
           <div className="im-main">
             {/* A file opened in Windows needs no choice, what it can do should be seen first */}
-            {openedId === null && <section className="panel" aria-labelledby="im-src-t">
+            {!fromWindows && <section className="panel" aria-labelledby="im-src-t">
               <div className="panel-head"><h2 id="im-src-t" className="panel-title">Source</h2></div>
               <div className="im-sources" role="radiogroup" aria-label="Source">
                 {(Object.keys(SOURCES) as ImportSource[]).map((s) => (
@@ -170,7 +171,7 @@ export function Import() {
                   <span className="field-label">Into group</span>
                   <Select label="Into group" width="100%" value={groupId} onChange={setGroupId} options={[{ value: NEW_GROUP, label: 'New group' }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />
                 </div>
-                {openedId !== null && <>
+                {fromWindows?.inDownloads && <>
                   <div className="divider" />
                   <Switch size="sm" showLabel label="Move the file to the recycle bin afterwards" checked={trashImported} onChange={(on) => setSetting('trashImported', on)} />
                 </>}

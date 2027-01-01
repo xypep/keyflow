@@ -178,7 +178,7 @@ Kommt zuletzt: Scheitert hier etwas, steht die Tauri-Version aus Etappe 5 trotzd
   - Lehre aus dem alten Versuch (`2026-03-28_KeyFlow-dashboard-mockup-design/`): Nachbau nach Screenshots war ungenau → exakte Werte bzw. Code-Export aus dem Design-Tool mitgeben
 
 - [ ] JS-Engine für `Execute JavaScript`: `rquickjs` (schnell, ES2023) oder `boa` (reines Rust, langsamer)
-- [x] Papierkorb beim Import: immer oder nur aus dem Downloads-Ordner? → bei jedem Doppelklick, mit Schalter in der Vorschau (Vorschlag aus Etappe 5, vom Nutzer noch nicht bestätigt)
+- [x] Papierkorb beim Import: immer oder nur aus dem Downloads-Ordner? → nur aus dem Downloads-Ordner (Entscheidung 2027-01-01), mit Schalter in der Vorschau
 - [ ] Endung bleibt `.keyflow` (Empfehlung) – bestätigen
 
 ## 6. `/goal`-Bedingungen

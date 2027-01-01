@@ -23,9 +23,12 @@ struct Last {
 pub struct Opened(Mutex<Last>);
 
 #[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenedFile {
     pub id: u32,
     pub name: String,
+    /// Only files from there are cleaned up, others were put where they are on purpose
+    pub in_downloads: bool,
 }
 
 impl Opened {
@@ -40,19 +43,27 @@ impl Opened {
     }
 
     /// The file that was opened last, if the page has not got it yet
-    pub fn take(&self) -> Option<OpenedFile> {
+    pub fn take(&self, downloads: Option<&Path>) -> Option<OpenedFile> {
         let mut last = self.0.lock().unwrap();
         if std::mem::replace(&mut last.seen, true) {
             return None;
         }
-        let name = last.path.as_ref()?.file_name()?.to_string_lossy().into_owned();
-        Some(OpenedFile { id: last.id, name })
+        let path = last.path.as_ref()?;
+        let name = path.file_name()?.to_string_lossy().into_owned();
+        Some(OpenedFile { id: last.id, name, in_downloads: is_inside(path, downloads) })
     }
 
     pub fn path(&self, id: u32) -> Result<PathBuf, String> {
         let last = self.0.lock().unwrap();
         last.path.clone().filter(|_| last.id == id).ok_or_else(|| "Another file was opened since then".to_string())
     }
+}
+
+/// Whether the file is in the folder or below. Compares the real paths, so
+/// neither `..` nor links nor upper and lower case matter.
+pub fn is_inside(path: &Path, folder: Option<&Path>) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    matches!((real(path), folder.and_then(real)), (Some(path), Some(folder)) if path.starts_with(&folder))
 }
 
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
@@ -112,16 +123,33 @@ mod tests {
         let cwd = Path::new(r"C:\here");
         assert!(!opened.from_args(&["keyflow.exe"], cwd));
         assert!(!opened.from_args(&["a.keyflow", "--quit", "note.txt"], cwd));
-        assert_eq!(opened.take(), None);
+        assert_eq!(opened.take(None), None);
 
         assert!(opened.from_args(&["keyflow.exe", "Mein Makro.KeyFlow"], cwd));
-        assert_eq!(opened.take(), Some(OpenedFile { id: 1, name: "Mein Makro.KeyFlow".into() }));
-        assert_eq!(opened.take(), None, "only once");
+        assert_eq!(opened.take(None), Some(OpenedFile { id: 1, name: "Mein Makro.KeyFlow".into(), in_downloads: false }));
+        assert_eq!(opened.take(None), None, "only once");
         assert_eq!(opened.path(1).unwrap(), cwd.join("Mein Makro.KeyFlow"));
 
         assert!(opened.from_args(&["keyflow.exe", r"D:\b.keyflow"], cwd));
         assert!(opened.path(1).is_err(), "an old number must not hit the new file");
         assert_eq!(opened.path(2).unwrap(), Path::new(r"D:\b.keyflow"));
+    }
+
+    #[test]
+    fn knows_what_is_in_the_downloads_folder() {
+        let dir = folder("downloads");
+        let (downloads, other) = (dir.join("Downloads"), dir.join("Downloads-old"));
+        for path in [&downloads.join("sub"), &other] {
+            std::fs::create_dir_all(path).unwrap();
+            std::fs::write(path.join("a.keyflow"), b"x").unwrap();
+        }
+        let inside = |path: PathBuf| is_inside(&path, Some(&downloads));
+        assert!(inside(downloads.join("sub").join("a.keyflow")));
+        assert!(!inside(other.join("a.keyflow")), "a similar name is not enough");
+        assert!(!inside(downloads.join("..").join("Downloads-old").join("a.keyflow")));
+        assert!(!inside(downloads.join("missing.keyflow")));
+        assert!(!is_inside(&other.join("a.keyflow"), None));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

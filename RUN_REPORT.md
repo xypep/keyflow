@@ -486,7 +486,7 @@ Smoke-Test in Notepad        5/6, 6/6, 5/6 (siehe „Offen“)
 | Dateiverknüpfung und nur eine Instanz | ✅ Eine laufende App übernimmt die Datei, auch aus dem Tray |
 | Doppelklick zeigt die Vorschau | ✅ Nichts wird ohne Klick auf „Import“ hinzugefügt, importierte Makros sind ausgeschaltet |
 | Rechte-Übersicht (TODO #20) | ✅ Sortiert nach Gefahr, auch für Actions in Blöcken und mitgelieferte Makros. Jede Zeile öffnet die ungekürzten Skripte, Pfade und Adressen. Ein Test verlangt für jede Action eine Einstufung, unbekannte Actions lösen eine Warnung aus |
-| Datei in den Papierkorb | ✅ Abschaltbar in der Vorschau und in den Einstellungen |
+| Datei in den Papierkorb | ✅ Nur aus dem Downloads-Ordner, abschaltbar in der Vorschau und in den Einstellungen |
 | Test in der VM | ✅ siehe unten |
 
 ### Doppelklick-Test mit der installierten App
@@ -496,16 +496,17 @@ Smoke-Test in Notepad        5/6, 6/6, 5/6 (siehe „Offen“)
 | Installation (ohne Oberfläche) | 4 s, `.keyflow` zeigt auf die App |
 | Datei öffnen, App läuft nicht | Vorschau erscheint, noch nichts importiert |
 | Datei mit Skript und Löschen in einem Block, Internet und Telegram im zweiten Makro | Alle Rechte stehen in der Übersicht, das ganze Skript ist lesbar |
-| Import | 2 Makros, ausgeschaltet, Datei liegt im Papierkorb |
+| Import einer Datei aus „Downloads“ | 2 Makros, ausgeschaltet, Datei liegt im Papierkorb |
 | Echter Doppelklick im Explorer, App im Tray | Fenster kommt nach vorn, weiter nur 1 Prozess |
-| Papierkorb ausgeschaltet | Datei bleibt liegen |
+| Import aus einem anderen Ordner | Kein Schalter in der Vorschau, Datei bleibt liegen |
+| Aus „Downloads“, Papierkorb ausgeschaltet | Datei bleibt liegen |
 | Beschädigte Datei | Fehlermeldung, nichts importiert |
 | Update bei laufender App | App beendet sich selbst, die letzte Änderung ist gespeichert |
 | Deinstallation | Programm und Verknüpfung sind weg, die Makros bleiben |
 
 ### Entscheidungen
 
-- **Papierkorb:** Es trifft jede per Doppelklick geöffnete Datei, nicht nur die aus dem Downloads-Ordner. Die Vorschau sagt es vorher. Dateien, die in KeyFlow selbst ausgewählt werden, bleiben liegen. Auf Laufwerken ohne Papierkorb (Netzwerk, USB) bleibt die Datei ebenfalls, Windows würde sie dort endgültig löschen.
+- **Papierkorb:** Nur Dateien, die per Doppelklick aus dem Downloads-Ordner (oder einem Unterordner) geöffnet wurden, so vom Nutzer entschieden. Die Vorschau zeigt den Schalter nur dann. Alle anderen Dateien bleiben liegen. Hat das Laufwerk keinen Papierkorb (Netzwerk, USB), bleibt die Datei ebenfalls, Windows würde sie dort endgültig löschen.
 - Die Oberfläche erfährt nur Name und Nummer der Datei. Sie kann keine anderen Dateien lesen oder wegwerfen.
 - `lto = "thin"` statt `true`, damit der Build mit 4 GB RAM auskommt.
 
@@ -525,8 +526,8 @@ Smoke-Test in Notepad        5/6, 6/6, 5/6 (siehe „Offen“)
 ### Testausgabe
 
 ```
-Installer und Doppelklick    17 Prüfungen, 0 failed
-cargo test --workspace       13 (App) + 101 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
+Installer und Doppelklick    20 Prüfungen, 0 failed
+cargo test --workspace       14 (App) + 101 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
 npx vitest run               15 Dateien, 112 passed
 npx tsc --noEmit             0 Fehler
 App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed

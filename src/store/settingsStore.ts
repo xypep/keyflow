@@ -6,7 +6,7 @@ export interface Settings {
   autoLaunch: boolean
   minimizeToTray: boolean
   closeToTray: boolean
-  /** Files opened in Windows go to the recycle bin after the import */
+  /** Files opened from the downloads folder go to the recycle bin after the import */
   trashImported: boolean
 
   // Appearance

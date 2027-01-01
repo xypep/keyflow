@@ -14,6 +14,7 @@ export interface KeyFlowStorage {
 export interface OpenedFile {
   id: number
   name: string
+  inDownloads: boolean
 }
 
 export interface KeyFlowApp {
@@ -28,7 +29,7 @@ export interface KeyFlowApp {
   /** Each file is returned once */
   takeOpenedFile: () => Promise<OpenedFile | null>
   readOpenedFile: (id: number) => Promise<ArrayBuffer>
-  /** Into the recycle bin. Fails where there is none. */
+  /** Into the recycle bin. Only from the downloads folder, and fails where there is no bin. */
   trashOpenedFile: (id: number) => Promise<void>
 }
 

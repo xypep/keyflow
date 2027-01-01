@@ -95,7 +95,7 @@ function General() {
       <ToggleRow setting="autoLaunch" label="Start with Windows" hint="KeyFlow starts when you sign in." />
       <ToggleRow setting="closeToTray" label="Close to the tray" hint="The close button hides the window, triggers keep working. When off, it quits KeyFlow." />
       <ToggleRow setting="minimizeToTray" label="Minimize to the tray" hint="The minimize button hides the window as well." />
-      <ToggleRow setting="trashImported" label="Clean up imported files" hint="A .keyflow file you opened in Windows goes to the recycle bin after the import." />
+      <ToggleRow setting="trashImported" label="Clean up the downloads folder" hint="A .keyflow file you opened from there goes to the recycle bin after the import. Files in other folders stay." />
     </Section>
   )
 }

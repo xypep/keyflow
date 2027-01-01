@@ -52,7 +52,7 @@ Zusätzlich Stubs außerhalb des Plans: 13 Browser-Actions (B10), 11 Image-Manip
 - Eigenes Exportformat **`.keyflow`** (ZIP mit `macro.json`, `manifest.json`, `dependencies/`) – `src/services/exportService.ts`
 - Import-Vorschau: `src/components/common/KeyflowImportPreview.tsx`
 
-**Umgesetzt in Etappe 5** mit Tauri statt Electron: Dateiendung, Öffnen bei laufender und geschlossener App, Vorschau, Papierkorb mit Schalter.
+**Umgesetzt in Etappe 5** mit Tauri statt Electron: Dateiendung, Öffnen bei laufender und geschlossener App, Vorschau, Papierkorb mit Schalter (nur für Dateien aus dem Downloads-Ordner).
 
 **Entscheidungen (2026-12-18):**
 - ✅ Vorschau vor dem Import (Sicherheit: fremde Makros können Shell-Skripte ausführen)

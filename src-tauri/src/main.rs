@@ -128,8 +128,8 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
 
 /// A `.keyflow` file that was opened in Windows and not shown yet
 #[tauri::command]
-fn take_opened_file(opened: State<Opened>) -> Option<OpenedFile> {
-    opened.take()
+fn take_opened_file(app: AppHandle, opened: State<Opened>) -> Option<OpenedFile> {
+    opened.take(app.path().download_dir().ok().as_deref())
 }
 
 #[tauri::command]
@@ -140,8 +140,11 @@ async fn read_opened_file(opened: State<'_, Opened>, id: u32) -> Result<Response
 
 /// After the import
 #[tauri::command]
-async fn trash_opened_file(opened: State<'_, Opened>, id: u32) -> Result<(), String> {
+async fn trash_opened_file(app: AppHandle, opened: State<'_, Opened>, id: u32) -> Result<(), String> {
     let path = opened.path(id)?;
+    if !opened::is_inside(&path, app.path().download_dir().ok().as_deref()) {
+        return Err("It is not in the downloads folder".to_string());
+    }
     background(move || opened::trash(&path)).await?
 }
 
