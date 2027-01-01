@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TRIGGERS, TRIGGER_TYPES, WEEKDAYS, hotkeyText, type TriggerType } from '../../models/triggerInfo'
 import { useMacroStore, type AppScope, type Macro, type MacroTrigger } from '../../store/macroStore'
-import { useSettingsStore } from '../../store/settingsStore'
 import { triggerKey, useTriggerStatusStore } from '../../store/triggerStatusStore'
-import { useUiStore } from '../../store/uiStore'
 import { PathInput } from '../common/PathInput'
 import { Button, Empty, Icon, Keys, Segmented, Select, Switch, openMenu } from '../ui'
 
@@ -117,16 +115,11 @@ function Fields({ trigger: { type, config }, set }: FieldsProps) {
 }
 
 function TelegramFields({ text }: { text: (key: string, label: string, placeholder: string) => React.ReactNode }) {
-  const hasToken = useSettingsStore((s) => !!s.telegramBotToken)
   return <>
     {text('chatId', 'Chat ID', 'Any chat')}
     {text('filterText', 'Message contains', 'Any message')}
-    {!hasToken && (
-      <p className="tr-note">
-        <Icon name="info" size={14} />
-        <span>Needs a bot token. <button type="button" className="link" onClick={() => useUiStore.getState().go('settings', { settingsSection: 'integrations' })}>Open settings</button></span>
-      </p>
-    )}
+    {/* The engine does not know this trigger */}
+    <p className="tr-note tr-error"><Icon name="alert-circle" size={14} />Not active: KeyFlow cannot receive messages yet, so this trigger never starts the macro.</p>
   </>
 }
 

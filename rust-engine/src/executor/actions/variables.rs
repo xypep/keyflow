@@ -181,25 +181,37 @@ fn parse_factor(tokens: &[Token], pos: &mut usize) -> Result<f64, String> {
 pub fn search_replace(vars: &mut HashMap<String, String>, name: &str, search: &str, replace: &str, is_regex: bool) -> Result<(), String> {
     let current = vars.get(name).cloned().unwrap_or_default();
 
-    let result = if is_regex {
-        // Simple regex support (would need regex crate for full support)
-        // For now, use basic string replacement
-        eprintln!("[Variables] Regex search/replace not fully implemented, using literal");
-        current.replace(search, replace)
-    } else {
-        current.replace(search, replace)
-    };
+    let result = replace_text(&current, search, replace, is_regex)?;
 
     eprintln!("[Variables] SearchReplace '{}' = {}", name, brief(&result));
     vars.insert(name.to_string(), result);
     Ok(())
 }
 
+/// Replace all matches. A regular expression may use its groups as $1, $2…
+pub fn replace_text(text: &str, search: &str, replace: &str, is_regex: bool) -> Result<String, String> {
+    if search.is_empty() {
+        return Ok(text.to_string());
+    }
+    if !is_regex {
+        return Ok(text.replace(search, replace));
+    }
+    let pattern = regex::Regex::new(search).map_err(|e| format!("Invalid regular expression: {e}"))?;
+    // "$1a" means group 1 and an "a", not a group named "1a"
+    let replace = regex::Regex::new(r"\$(\d+)").unwrap().replace_all(replace, "$${$1}");
+    Ok(pattern.replace_all(text, &*replace).into_owned())
+}
+
 /// Filter/transform a variable value
 pub fn filter_variable(vars: &mut HashMap<String, String>, name: &str, filter: &str) -> Result<(), String> {
-    let current = vars.get(name).cloned().unwrap_or_default();
+    let result = filter_text(&vars.get(name).cloned().unwrap_or_default(), filter)?;
+    eprintln!("[Variables] Filter '{}' with '{}' = {}", name, filter, brief(&result));
+    vars.insert(name.to_string(), result);
+    Ok(())
+}
 
-    let result = match filter {
+pub fn filter_text(current: &str, filter: &str) -> Result<String, String> {
+    Ok(match filter {
         "uppercase" => current.to_uppercase(),
         "lowercase" => current.to_lowercase(),
         "trim" => current.trim().to_string(),
@@ -223,14 +235,10 @@ pub fn filter_variable(vars: &mut HashMap<String, String>, name: &str, filter: &
         "word_count" => current.split_whitespace().count().to_string(),
         "line_count" => current.lines().count().to_string(),
         "reverse" => current.chars().rev().collect(),
-        "url_encode" => url_encode(&current),
-        "url_decode" => url_decode(&current),
+        "url_encode" => url_encode(current),
+        "url_decode" => url_decode(current),
         _ => return Err(format!("Unknown filter: {}", filter)),
-    };
-
-    eprintln!("[Variables] Filter '{}' with '{}' = {}", name, filter, brief(&result));
-    vars.insert(name.to_string(), result);
-    Ok(())
+    })
 }
 
 /// Percent-encode everything but unreserved characters (RFC 3986), as UTF-8

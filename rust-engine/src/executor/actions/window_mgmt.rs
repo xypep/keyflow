@@ -1,10 +1,7 @@
 #[cfg(windows)]
-use std::process::Command;
-
-#[cfg(windows)]
 use winapi::um::winuser::{
     FindWindowW, SetWindowPos, ShowWindow, MoveWindow, PostMessageW, GetSystemMetrics,
-    EnumWindows, GetWindowTextW, IsWindow,
+    EnumWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE,
     SWP_NOZORDER, SWP_NOACTIVATE,
     SM_CXSCREEN, SM_CYSCREEN,
@@ -41,7 +38,7 @@ unsafe fn find_window_by_title(title: &str) -> Result<HWND, String> {
         let data = &mut *(lparam as *mut SearchData);
         let mut buf = [0u16; 512];
         let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
-        if len > 0 {
+        if len > 0 && IsWindowVisible(hwnd) != 0 {
             let window_title = String::from_utf16_lossy(&buf[..len as usize]);
             if window_title.to_lowercase().contains(&data.needle.to_lowercase()) {
                 data.result = hwnd;
@@ -76,12 +73,74 @@ unsafe fn find_window_by_title(title: &str) -> Result<HWND, String> {
 /// - "close": Close the window
 /// - "center": Center the window on screen
 /// - "fullscreen": Make the window fill the entire screen
+/// The window with this title, or the one in front if there is no title
+#[cfg(windows)]
+pub(crate) fn window_or_front(title: &str) -> Result<HWND, String> {
+    unsafe {
+        if !title.is_empty() {
+            return find_window_by_title(title);
+        }
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() { Err("No window is in front".to_string()) } else { Ok(hwnd) }
+    }
+}
+
+/// All windows the user can see or has minimized, from front to back
+#[cfg(windows)]
+pub(crate) fn open_windows() -> Vec<HWND> {
+    unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+        if IsWindowVisible(hwnd) != 0 {
+            (*(list as *mut Vec<HWND>)).push(hwnd);
+        }
+        TRUE
+    }
+    let mut all = Vec::new();
+    unsafe { EnumWindows(Some(collect), &mut all as *mut Vec<HWND> as LPARAM) };
+    all
+}
+
+/// The file name of the program a window belongs to, like "notepad.exe"
+#[cfg(windows)]
+pub(crate) fn program_of(hwnd: HWND) -> Option<String> {
+    use winapi::um::handleapi::CloseHandle;
+    use winapi::um::processthreadsapi::OpenProcess;
+    use winapi::um::winbase::QueryFullProcessImageNameW;
+    use winapi::um::winnt::PROCESS_QUERY_LIMITED_INFORMATION;
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut path = [0u16; 1024];
+        let mut len = path.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(process);
+        let path = String::from_utf16_lossy(&path[..len as usize]);
+        ok.then(|| path.rsplit('\\').next().unwrap_or_default().to_string())
+    }
+}
+
+/// Bring back every window that is minimized
+#[cfg(windows)]
+pub fn restore_all() {
+    for hwnd in open_windows() {
+        unsafe {
+            // Not ShowWindow: that waits for programs that hang
+            if IsIconic(hwnd) != 0 {
+                winapi::um::winuser::ShowWindowAsync(hwnd, SW_RESTORE);
+            }
+        }
+    }
+}
+
 pub fn manipulate_window(title: &str, operation: &str, x: i32, y: i32, width: i32, height: i32) -> Result<(), String> {
     eprintln!("[WindowMgmt] manipulate_window title='{}' op='{}' x={} y={} w={} h={}", title, operation, x, y, width, height);
 
     #[cfg(windows)]
     unsafe {
-        let hwnd = find_window_by_title(title)?;
+        let hwnd = window_or_front(title)?;
 
         match operation {
             "move" => {
@@ -155,8 +214,8 @@ pub fn bring_window_to_front(title: &str) -> Result<(), String> {
 
     #[cfg(windows)]
     unsafe {
-        use winapi::um::winuser::{SetForegroundWindow, IsIconic};
-        let hwnd = find_window_by_title(title)?;
+        use winapi::um::winuser::SetForegroundWindow;
+        let hwnd = window_or_front(title)?;
         if IsIconic(hwnd) != 0 {
             ShowWindow(hwnd, SW_RESTORE);
         }
@@ -180,7 +239,7 @@ pub fn move_window(title: &str, x: i32, y: i32) -> Result<(), String> {
 
     #[cfg(windows)]
     unsafe {
-        let hwnd = find_window_by_title(title)?;
+        let hwnd = window_or_front(title)?;
         let mut rect: RECT = std::mem::zeroed();
         GetWindowRect(hwnd, &mut rect);
         let w = rect.right - rect.left;
@@ -205,7 +264,7 @@ pub fn resize_window(title: &str, width: i32, height: i32) -> Result<(), String>
 
     #[cfg(windows)]
     unsafe {
-        let hwnd = find_window_by_title(title)?;
+        let hwnd = window_or_front(title)?;
         let mut rect: RECT = std::mem::zeroed();
         GetWindowRect(hwnd, &mut rect);
         if SetWindowPos(hwnd, HWND_TOP, rect.left, rect.top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) == 0 {

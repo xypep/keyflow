@@ -11,10 +11,23 @@ ndarray = { version = "0.16", features = ["serde"] }
 rand = "0.8"
 lz4_flex = "0.11"
 sha2 = "0.10"
+regex = "1"
 
 [target.'cfg(windows)'.dependencies]
 # Needs a C compiler for the target, so the Linux check goes without it
 rquickjs = "0.15"
+# Same version as Tauri uses
+windows = { version = "0.62", features = [
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+] }
 winapi = { version = "0.3", features = [
     "winuser",
     "winbase",

@@ -114,65 +114,7 @@ pub fn get_clipboard_text() -> Result<String, String> {
 
 /// Apply a filter/transform to the clipboard contents
 pub fn filter_clipboard(filter: &str) -> Result<(), String> {
-    let text = get_clipboard_text()?;
-
-    let result = match filter {
-        "uppercase" => text.to_uppercase(),
-        "lowercase" => text.to_lowercase(),
-        "trim" => text.trim().to_string(),
-        "sort_lines" => {
-            let mut lines: Vec<&str> = text.lines().collect();
-            lines.sort();
-            lines.join("\n")
-        }
-        "reverse_lines" => {
-            let lines: Vec<&str> = text.lines().collect();
-            lines.into_iter().rev().collect::<Vec<_>>().join("\n")
-        }
-        "remove_duplicate_lines" => {
-            let mut seen = std::collections::HashSet::new();
-            text.lines()
-                .filter(|line| seen.insert(*line))
-                .collect::<Vec<_>>()
-                .join("\n")
-        }
-        "url_encode" => {
-            // Simple percent-encoding for common chars
-            text.chars().map(|c| match c {
-                ' ' => "%20".to_string(),
-                '&' => "%26".to_string(),
-                '=' => "%3D".to_string(),
-                '?' => "%3F".to_string(),
-                '#' => "%23".to_string(),
-                _ if c.is_ascii_alphanumeric() || "-_.~".contains(c) => c.to_string(),
-                _ => format!("%{:02X}", c as u32),
-            }).collect()
-        }
-        "url_decode" => {
-            // Simple percent-decoding
-            let mut result = String::new();
-            let mut chars = text.chars();
-            while let Some(c) = chars.next() {
-                if c == '%' {
-                    let hex: String = chars.by_ref().take(2).collect();
-                    if let Ok(byte) = u8::from_str_radix(&hex, 16) {
-                        result.push(byte as char);
-                    } else {
-                        result.push('%');
-                        result.push_str(&hex);
-                    }
-                } else if c == '+' {
-                    result.push(' ');
-                } else {
-                    result.push(c);
-                }
-            }
-            result
-        }
-        _ => return Err(format!("Unknown clipboard filter: {}", filter)),
-    };
-
-    set_clipboard_text(&result)
+    set_clipboard_text(&super::variables::filter_text(&get_clipboard_text()?, filter)?)
 }
 
 /// Save current clipboard to a named slot
@@ -206,18 +148,7 @@ pub fn named_clipboard_restore(name: &str) -> Result<(), String> {
 /// Search and replace text on the clipboard
 pub fn search_replace_clipboard(search: &str, replace: &str, is_regex: bool) -> Result<(), String> {
     eprintln!("[Clipboard] Search/Replace (regex={})", is_regex);
-    let text = get_clipboard_text()?;
-
-    let result = if is_regex {
-        // Basic regex replacement using a simple approach
-        // In production you'd use the regex crate; here we fall back to literal
-        eprintln!("[Clipboard] Regex not fully supported, using literal replacement");
-        text.replace(search, replace)
-    } else {
-        text.replace(search, replace)
-    };
-
-    set_clipboard_text(&result)
+    set_clipboard_text(&super::variables::replace_text(&get_clipboard_text()?, search, replace, is_regex)?)
 }
 
 /// Strip formatting from the clipboard by re-setting its content as plain text

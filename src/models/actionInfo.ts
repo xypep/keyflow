@@ -238,7 +238,7 @@ export function describeAction(action: MacroAction): string {
       return (action.params.semaphoreName as string) || 'default'
     // B2: Window Management
     case 'manipulate_window':
-      return `${action.params.operation || 'move'} "${action.params.windowTitle || '?'}"`
+      return `${action.params.operation || 'maximize'} "${action.params.windowTitle || '?'}"`
     case 'bring_window_to_front':
     case 'select_window':
       return (action.params.windowTitle as string) || '(any)'

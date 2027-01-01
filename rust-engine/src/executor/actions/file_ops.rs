@@ -57,7 +57,8 @@ pub fn trash_file(path: &str) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         let script = format!(
-            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{}', 'OnlyErrorDialogs', 'SendToRecycleBin')",
+            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::{}('{}', 'OnlyErrorDialogs', 'SendToRecycleBin')",
+            if Path::new(path).is_dir() { "DeleteDirectory" } else { "DeleteFile" },
             ps_escape(path)
         );
         let output = Command::new("powershell")
@@ -121,6 +122,9 @@ pub fn write_file(path: &str, text: &str, append: bool) -> Result<(), String> {
 /// Get a file attribute
 pub fn get_file_attribute(path: &str, attribute: &str) -> Result<String, String> {
     eprintln!("[FileOps] Getting attribute '{}' of: {}", attribute, path);
+    if attribute == "exists" {
+        return Ok(Path::new(path).exists().to_string());
+    }
     let metadata = fs::metadata(path)
         .map_err(|e| format!("Failed to get metadata for '{}': {}", path, e))?;
 
@@ -146,7 +150,6 @@ pub fn get_file_attribute(path: &str, attribute: &str) -> Result<String, String>
                 })
                 .map_err(|e| format!("Failed to get created time: {}", e))
         }
-        "exists" => Ok("true".to_string()),
         _ => Err(format!("Unknown file attribute: {}", attribute)),
     }
 }

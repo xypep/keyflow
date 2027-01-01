@@ -25,6 +25,23 @@ pub fn activate_app(app_name: &str) -> Result<(), String> {
             }
         }
 
+        // Then by the name of the program, with or without ".exe"
+        let wanted = app_name.to_lowercase();
+        let program = super::window_mgmt::open_windows().into_iter().find(|hwnd| {
+            let name = super::window_mgmt::program_of(*hwnd).unwrap_or_default().to_lowercase();
+            (name == wanted || name.strip_suffix(".exe") == Some(&wanted))
+                && unsafe { winapi::um::winuser::GetWindowTextLengthW(*hwnd) } > 0
+        });
+        if let Some(hwnd) = program {
+            unsafe {
+                if IsIconic(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                }
+                SetForegroundWindow(hwnd);
+            }
+            return Ok(());
+        }
+
         // Fallback: try starting the app
         crate::process::shell_open(app_name).map_err(|e| format!("Failed to activate app: {}", e))?;
     }
@@ -452,6 +469,10 @@ pub fn set_dark_mode(enabled: bool) -> Result<(), String> {
 /// Set the desktop wallpaper using SystemParametersInfoW
 pub fn set_desktop_image(path: &str) -> Result<(), String> {
     eprintln!("[System] Setting desktop image: {}", path);
+    // Windows would show a black desktop and report success
+    if !path.is_empty() && !std::path::Path::new(path).is_file() {
+        return Err(format!("File not found: {}", path));
+    }
     #[cfg(windows)]
     {
         use winapi::um::winuser::SystemParametersInfoW;
@@ -616,16 +637,6 @@ pub fn quit_all_apps(exclusions: &[String]) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
 
-        // System processes that should never be killed
-        let system_procs = [
-            "explorer.exe", "svchost.exe", "csrss.exe", "wininit.exe",
-            "services.exe", "lsass.exe", "smss.exe", "dwm.exe",
-            "winlogon.exe", "System", "Registry", "fontdrvhost.exe",
-            "sihost.exe", "taskhostw.exe", "ctfmon.exe", "conhost.exe",
-            "RuntimeBroker.exe", "SearchHost.exe", "StartMenuExperienceHost.exe",
-            "ShellExperienceHost.exe", "TextInputHost.exe", "SecurityHealthSystray.exe",
-        ];
-
         // Get list of running processes
         let output = Command::new("tasklist")
             .args(["/FO", "CSV", "/NH"])
@@ -648,21 +659,7 @@ pub fn quit_all_apps(exclusions: &[String]) -> Result<(), String> {
                 continue;
             }
 
-            // Skip system processes
-            if system_procs.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
-                continue;
-            }
-
-            // Skip exclusions
-            if exclusions.iter().any(|e| name.to_lowercase().contains(&e.to_lowercase())) {
-                continue;
-            }
-
-            // Skip our own process and shell processes
-            if name.eq_ignore_ascii_case("keyflow.exe")
-                || name.eq_ignore_ascii_case("powershell.exe")
-                || name.eq_ignore_ascii_case("cmd.exe")
-            {
+            if !may_quit(&name, exclusions) {
                 continue;
             }
 
@@ -685,4 +682,36 @@ pub fn quit_all_apps(exclusions: &[String]) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+/// Programs that "Quit All" must not touch: Windows itself and KeyFlow
+#[cfg(windows)]
+const KEEP_RUNNING: [&str; 27] = [
+    "explorer.exe", "svchost.exe", "csrss.exe", "wininit.exe", "services.exe", "lsass.exe", "smss.exe", "dwm.exe",
+    "winlogon.exe", "System", "System Idle Process", "Registry", "fontdrvhost.exe", "sihost.exe", "taskhostw.exe",
+    "ctfmon.exe", "conhost.exe", "RuntimeBroker.exe", "SearchHost.exe", "StartMenuExperienceHost.exe",
+    "ShellExperienceHost.exe", "TextInputHost.exe", "SecurityHealthSystray.exe",
+    // Our own window runs in this one
+    "msedgewebview2.exe", "keyflow.exe", "powershell.exe", "cmd.exe",
+];
+
+#[cfg(windows)]
+fn may_quit(program: &str, exclusions: &[String]) -> bool {
+    !KEEP_RUNNING.iter().any(|keep| keep.eq_ignore_ascii_case(program))
+        && !exclusions.iter().any(|e| program.to_lowercase().contains(&e.to_lowercase()))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::may_quit;
+
+    #[test]
+    fn quit_all_spares_windows_keyflow_and_exclusions() {
+        let keep = crate::executor::get_str_list(&serde_json::json!({ "exclusions": "Notepad.exe, code,," }), "exclusions");
+        assert_eq!(keep, ["Notepad.exe", "code"]);
+        for name in ["explorer.exe", "KEYFLOW.exe", "msedgewebview2.exe", "notepad.exe", "Code.exe"] {
+            assert!(!may_quit(name, &keep), "{name}");
+        }
+        assert!(may_quit("calc.exe", &keep));
+    }
 }

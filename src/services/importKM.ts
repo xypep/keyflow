@@ -26,6 +26,8 @@ export interface KMImportResult {
   errors: string[]
 }
 
+const percent = (d: Record<string, unknown>) => Math.round((Number(d.Value) || 0) / (Number(d.Maximum) || 100) * 100)
+
 // Map of KM action types to KeyFlow action types + param transformer
 const KM_ACTION_MAP: Record<string, {
   type: string
@@ -322,11 +324,11 @@ const KM_ACTION_MAP: Record<string, {
   },
   'SemaphoreLock': {
     type: 'semaphore_lock',
-    transform: (d) => ({ name: d.Name || d.SemaphoreName || '', timeout: 30000 }),
+    transform: (d) => ({ semaphoreName: d.Name || d.SemaphoreName || '', timeout: 30000 }),
   },
   'SemaphoreUnlock': {
     type: 'semaphore_unlock',
-    transform: (d) => ({ name: d.Name || d.SemaphoreName || '' }),
+    transform: (d) => ({ semaphoreName: d.Name || d.SemaphoreName || '' }),
   },
   'CancelAllMacros': {
     type: 'cancel_all_macros',
@@ -358,15 +360,15 @@ const KM_ACTION_MAP: Record<string, {
   },
   'ExecuteSubroutine': {
     type: 'execute_subroutine',
-    transform: (d) => ({ macroName: d.MacroName || '', parameter: d.Parameter || '' }),
+    transform: (d) => ({ subroutineName: d.MacroName || '', parameter: d.Parameter || '' }),
   },
   'ReturnFromSubroutine': {
     type: 'return_from_subroutine',
-    transform: (d) => ({ value: d.Value || d.Result || '' }),
+    transform: (d) => ({ returnValue: d.Value || d.Result || '' }),
   },
   'ReturnValue': {
     type: 'return_from_subroutine',
-    transform: (d) => ({ value: d.Value || d.Result || '' }),
+    transform: (d) => ({ returnValue: d.Value || d.Result || '' }),
   },
 
   // File extras
@@ -440,23 +442,23 @@ const KM_ACTION_MAP: Record<string, {
   // Window management
   'ManipulateWindow': {
     type: 'manipulate_window',
-    transform: (d) => ({ title: d.WindowTitle || d.Title || '', action: (d.Action as string || 'maximize').toLowerCase() }),
+    transform: (d) => ({ windowTitle: d.WindowTitle || d.Title || '', operation: (d.Action as string || 'maximize').toLowerCase() }),
   },
   'MoveWindow': {
     type: 'move_window',
-    transform: (d) => ({ title: d.WindowTitle || d.Title || '', x: d.X || d.HorizontalPosition || 0, y: d.Y || d.VerticalPosition || 0 }),
+    transform: (d) => ({ windowTitle: d.WindowTitle || d.Title || '', x: d.X || d.HorizontalPosition || 0, y: d.Y || d.VerticalPosition || 0 }),
   },
   'ResizeWindow': {
     type: 'resize_window',
-    transform: (d) => ({ title: d.WindowTitle || d.Title || '', width: d.Width || 800, height: d.Height || 600 }),
+    transform: (d) => ({ windowTitle: d.WindowTitle || d.Title || '', width: d.Width || 800, height: d.Height || 600 }),
   },
   'BringWindowToFront': {
     type: 'bring_window_to_front',
-    transform: (d) => ({ title: d.WindowTitle || d.Title || '' }),
+    transform: (d) => ({ windowTitle: d.WindowTitle || d.Title || '' }),
   },
   'SelectWindow': {
     type: 'select_window',
-    transform: (d) => ({ title: d.WindowTitle || d.Title || '', matchType: 'contains' }),
+    transform: (d) => ({ windowTitle: d.WindowTitle || d.Title || '' }),
   },
 
   // Web extras
@@ -474,15 +476,15 @@ const KM_ACTION_MAP: Record<string, {
   },
   'ClickBrowserLink': {
     type: 'click_browser_link',
-    transform: (d) => ({ text: d.Text || '', selector: d.Selector || '' }),
+    transform: (d) => ({ linkText: d.Text || '' }),
   },
   'SetBrowserField': {
     type: 'set_browser_field',
-    transform: (d) => ({ selector: d.Selector || d.Field || '', value: d.Value || d.Text || '' }),
+    transform: (d) => ({ fieldName: d.Selector || d.Field || '', value: d.Value || d.Text || '' }),
   },
   'GetBrowserField': {
     type: 'get_browser_field',
-    transform: (d) => ({ selector: d.Selector || d.Field || '', variable: d.Variable || 'fieldValue' }),
+    transform: (d) => ({ fieldName: d.Selector || d.Field || '', variable: d.Variable || 'fieldValue' }),
   },
   'SubmitBrowserForm': {
     type: 'submit_browser_form',
@@ -490,11 +492,11 @@ const KM_ACTION_MAP: Record<string, {
   },
   'FocusBrowserField': {
     type: 'focus_browser_field',
-    transform: (d) => ({ selector: d.Selector || d.Field || '' }),
+    transform: (d) => ({ fieldName: d.Selector || d.Field || '' }),
   },
   'SetBrowserCheckbox': {
     type: 'set_browser_checkbox',
-    transform: (d) => ({ selector: d.Selector || '', checked: d.Checked !== false }),
+    transform: (d) => ({ fieldName: d.Selector || '', checked: d.Checked !== false }),
   },
   'ExecuteJavaScriptInBrowser': {
     type: 'execute_js_in_browser',
@@ -516,15 +518,15 @@ const KM_ACTION_MAP: Record<string, {
   },
   'DisplayProgressBar': {
     type: 'display_progress',
-    transform: (d) => ({ action: 'show', title: d.Title || 'Progress', value: d.Value || 0, max: d.Maximum || 100, message: d.Message || '' }),
+    transform: (d) => ({ operation: 'show', title: d.Title || 'Progress', progress: percent(d) }),
   },
   'UpdateProgressBar': {
     type: 'display_progress',
-    transform: (d) => ({ action: 'update', title: '', value: d.Value || 0, max: d.Maximum || 100, message: d.Message || '' }),
+    transform: (d) => ({ operation: 'update', title: '', progress: percent(d) }),
   },
   'HideProgressBar': {
     type: 'display_progress',
-    transform: () => ({ action: 'hide', title: '', value: 0, max: 100, message: '' }),
+    transform: () => ({ operation: 'hide', title: '', progress: 0 }),
   },
 
   // Image / Screen
@@ -722,15 +724,15 @@ const KM_ACTION_MAP: Record<string, {
   },
   'ResizeImage': {
     type: 'resize_image',
-    transform: (d) => ({ path: d.Path || d.Source || '', width: d.Width || 0, height: d.Height || 0, savePath: d.Destination || '' }),
+    transform: (d) => ({ imagePath: d.Path || d.Source || '', width: d.Width || 0, height: d.Height || 0, savePath: d.Destination || '' }),
   },
   'DrawImage': {
     type: 'draw_shape',
-    transform: (d) => ({ path: d.Path || '', shape: 'rectangle', x: d.X || 0, y: d.Y || 0, width: d.Width || 100, height: d.Height || 100, color: d.Color || '#ff0000', savePath: d.Destination || '' }),
+    transform: (d) => ({ imagePath: d.Path || '', shape: 'rectangle', x: d.X || 0, y: d.Y || 0, width: d.Width || 100, height: d.Height || 100, color: d.Color || '#ff0000', savePath: d.Destination || '' }),
   },
   'GetImageSize': {
     type: 'get_image_size',
-    transform: (d) => ({ path: d.Path || '', widthVariable: d.WidthVariable || 'imgWidth', heightVariable: d.HeightVariable || 'imgHeight' }),
+    transform: (d) => ({ imagePath: d.Path || '', widthVariable: d.WidthVariable || 'imgWidth', heightVariable: d.HeightVariable || 'imgHeight' }),
   },
 }
 

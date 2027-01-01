@@ -49,6 +49,23 @@ impl MouseButton {
     }
 }
 
+/// Where the mouse cursor is
+#[cfg(windows)]
+pub fn position() -> Result<(i32, i32), String> {
+    unsafe {
+        let mut point = std::mem::zeroed();
+        if winapi::um::winuser::GetCursorPos(&mut point) == 0 {
+            return Err("The position of the mouse is unknown".to_string());
+        }
+        Ok((point.x, point.y))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn position() -> Result<(i32, i32), String> {
+    Err("Mouse input not supported on this platform".to_string())
+}
+
 /// Move the mouse cursor to absolute screen coordinates
 pub fn move_to(x: i32, y: i32) -> Result<(), String> {
     #[cfg(windows)]
@@ -56,9 +73,11 @@ pub fn move_to(x: i32, y: i32) -> Result<(), String> {
         let screen_w = GetSystemMetrics(SM_CXSCREEN) as i32;
         let screen_h = GetSystemMetrics(SM_CYSCREEN) as i32;
 
-        // Convert pixel coordinates to normalized absolute coordinates (0..65535)
-        let abs_x = ((x as f64) * 65535.0 / (screen_w as f64)) as i32;
-        let abs_y = ((y as f64) * 65535.0 / (screen_h as f64)) as i32;
+        // Windows rounds down when it turns 0..65535 back into pixels, so aim
+        // at the middle of the pixel
+        let normalized = |pixel: i32, size: i32| ((pixel as f64 + 0.5) * 65536.0 / size as f64) as i32;
+        let abs_x = normalized(x, screen_w);
+        let abs_y = normalized(y, screen_h);
 
         let mut input: INPUT = std::mem::zeroed();
         input.type_ = INPUT_MOUSE;

@@ -422,3 +422,6 @@ fn chrono_timestamp() -> String {
 
 #[cfg(test)]
 mod engine_tests;
+
+#[cfg(all(test, windows))]
+mod action_tests;

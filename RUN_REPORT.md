@@ -8,7 +8,7 @@
 | 2 – Fundament | ✅ | Trigger, Not-Aus, Prompts und Variablen laufen, 88 Engine- und 46 Frontend-Tests grün. CI-Workflow liegt bereit, lief aber noch nie auf GitHub |
 | 3a – Umbau auf Tauri 2 | ✅ | Electron ist raus, Engine läuft in der App. 105 Rust- und 58 Frontend-Tests grün, Smoke-Test 6 von 6. |
 | 3b – Redesign | ✅ | Alle Ansichten nach `design/`, hell und dunkel, mit Startanimation. 107 Rust- und 97 Frontend-Tests grün, Smoke-Test 6 von 6 |
-| 4 – Automatischer Action-Test | offen | |
+| 4 – Automatischer Action-Test | ✅ | 169 Actions: 106 ok, 0 fehlgeschlagen, 48 Stubs, 15 übersprungen. Alle 7 Trigger-Arten und der Not-Aus laufen, rund 25 Fehler behoben. Offen: seltener Tippfehler bei `€` in Notepad |
 | 5 – Release-Build | offen | |
 | 6 – Kleine Features | offen | |
 
@@ -226,7 +226,8 @@ Die Vorlage zeigt Funktionen, die es in KeyFlow nicht gibt. Sie sind weggelassen
 - Im Testmodus „Live“ meldet die Engine Blöcke nur als Ganzes, nicht ihre inneren Actions.
 - Tasten, die in KeyFlow selbst gedrückt werden, nimmt der Recorder nicht auf.
 - Der Recorder kennt nur die US-Belegung: Sonderzeichen und Umlaute einer deutschen Tastatur kommen falsch oder gar nicht an. Im Code gesehen, nicht nachgestellt.
-- Im Leerlauf braucht die App 99 MB statt 79 MB privaten Arbeitsspeicher (Debug-Build, je eine Messung).
+- Im Leerlauf reserviert die App 117 bis 124 MB privaten Speicher (Debug-Build, mehrere Messungen), praktisch wie in Etappe 3a (122 MB) und knapp unter Electron (131 MB). Davon liegen 57 bis 87 MB im RAM, der Wert schwankt stark.
+- Die CPU-Last im Leerlauf liegt bei 2,5 bis 4 % eines Kerns, auch im Tray. Etwa zwei Drittel davon braucht KeyFlow selbst, vermutlich die Trigger, die alle 200 bis 250 ms nachsehen.
 - Bildschirme mit Skalierung sind nicht geprüft. Das kleinste Fenster (900 × 600) passt.
 
 ### Testausgabe
@@ -239,4 +240,235 @@ npx tsc --noEmit             0 Fehler
 App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed (24 aus 3a, 2 neue für den Tray)
 Funktionen auf dem Desktop   23 Prüfungen, 0 failed
 Smoke-Test in Notepad        6/6
+```
+
+## Automatischer Action-Test (Etappe 4, 2027-01-01)
+
+**106 Actions wirken, 0 schlagen fehl, 48 sind Stubs, 15 übersprungen.** Alle außer den übersprungenen liefen als kleines Makro durch die echte Engine. Geprüft wird die Wirkung: Datei, Zwischenablage, Variable, Fenster oder die Taste, die in einem Testfenster ankommt.
+
+Der Test liegt in `rust-engine/src/action_tests/` und übernimmt für gut eine Minute Maus und Tastatur, deshalb läuft er nur auf Wunsch:
+
+```
+cargo test -p keyflow-engine every_action -- --ignored --nocapture
+```
+
+Er schlägt fehl, sobald eine Action in der Liste der App keinen Test hat oder ein Stub plötzlich etwas bewirkt. So bleibt die Tabelle unten wahr.
+
+### Anforderungen
+
+| Punkt | Ergebnis |
+|---|---|
+| Alle Actions außer Sperrliste | ✅ 169 Actions, Tabelle unten. Von der Sperrliste lief nichts. Löschen nur unter `C:\kf-test\` |
+| 7 Trigger-Arten, nach dem App-Start angelegt | ✅ In der laufenden App über die Oberfläche angelegt und von außen ausgelöst: Hotkey, Text, App-Fokus, Datei, Fenster und Zwischenablage je genau ein Start, Timer im eingestellten Takt |
+| Not-Aus in langer Pause und Endlosschleife | ✅ Engine hält 2 bis 6 ms nach dem Tastendruck an, die Oberfläche zeigt es nach 0,1 bis 0,5 s |
+| Lücke `activate_neural_network` | ✅ bestätigt, die Engine kennt sie nicht |
+| Lücke Telegram-Trigger | ✅ bestätigt: `Unknown trigger type: telegram_message`. Der Editor sagt das jetzt auch |
+| Stubs B10 und B11 | ✅ bestätigt: 13 Browser- und 11 Bild-Actions |
+
+`set_audio_device`, `toggle_mute` und die Medientasten sollten laut Plan übersprungen werden. Die VM hat ein Audiogerät, deshalb liefen sie doch.
+
+### Dabei gefunden und behoben
+
+- **Ohne Wirkung trotz Erfolgsmeldung:** `click_ui_element` und `select_menu_item` bei klassischen Windows-Programmen, `ocr_screen_region` (immer leer), `display_clipboard`, `show_all_apps`, „regex“ in `search_replace` und `search_replace_clipboard`.
+- **Falsches Ergebnis:** `get_url_from_browser` lieferte den Fenstertitel, `http_request` zerstörte Umlaute, `filter_clipboard` kodierte Umlaute in URLs falsch, die UUID von `random_variable` hatte ein Zeichen zu viel, `retry_this_loop` wirkte wie `continue_loop`.
+- **Falsche Stelle:** `move_click_mouse` lag 1 Pixel daneben und ignorierte „relative“. `find_image_on_screen` klickte in die Ecke statt in die Mitte und brauchte für den ganzen Bildschirm über 30 s.
+- **Fehler statt Ergebnis:** `trash_file` bei Ordnern, `get_file_attribute` „exists“ bei fehlender Datei, `activate_app` mit Programmnamen, `prompt_with_list` mit Einträgen aus dem Editor. `set_desktop_image` nahm umgekehrt eine fehlende Datei an.
+- **Standardwerte und Keyboard-Maestro-Import:** Viele Actions speicherten ihre Werte unter Namen, die weder Formular noch Engine kennen, zum Beispiel alle Fenster-Actions. Ein Test vergleicht die Standardwerte jetzt mit den Formularen.
+- **Debugger und Testfenster:** „Break“ und „Continue“ brachen dort das ganze Makro ab. Alle drei Ausführungsarten nutzen jetzt denselben Code.
+- **`quit_all_apps` und `quit_other_apps`** (nur die Auswahl getestet, nie ausgeführt): Ausnahmen aus dem Formular wurden ignoriert, „Quit other apps“ hätte auch das aktuelle Programm beendet und beide auch die eigene Oberfläche von KeyFlow.
+
+### Offen
+
+- **Stubs melden Erfolg.** Ein Makro mit einer der 48 Actions läuft durch, ohne dass etwas passiert und ohne Hinweis.
+- `type_text` tippt in Notepad selten ein falsches Zeichen (statt `€` das Zeichen danach). In 2 von 18 Läufen, beide Male im ersten Notepad nach dem Start der App. Notepad schlägt das Zeichen erst nach, wenn es die Taste verarbeitet, und die Pause von 30 ms reicht auf dieser VM nicht immer. Einfügen ist nicht betroffen.
+- Ton wurde nicht gehört, nur der Aufruf geprüft. Für die Medientasten lief kein Player.
+- Nicht getestet: Telegram (kein Token), Helligkeit und Auflösung (der Bildschirm der VM kann beides nicht).
+
+### Tabelle
+
+| Action | ok | failed | stub | skipped (VM) | Anmerkung |
+|---|:-:|:-:|:-:|:-:|---|
+| `copy` | x |  |  |  |  |
+| `cut` | x |  |  |  |  |
+| `paste` | x |  |  |  |  |
+| `set_clipboard_text` | x |  |  |  |  |
+| `filter_clipboard` | x |  |  |  |  |
+| `named_clipboard_save` | x |  |  |  |  |
+| `named_clipboard_restore` | x |  |  |  |  |
+| `set_clipboard_to_image` |  |  | x |  | ändert die Zwischenablage nicht |
+| `display_clipboard` | x |  |  |  |  |
+| `search_replace_clipboard` | x |  |  |  |  |
+| `set_clipboard_to_past` |  |  | x |  | es gibt keinen Verlauf |
+| `remove_clipboard_flavors` | x |  |  |  |  |
+| `apply_style_to_clipboard` |  |  | x |  | ändert die Zwischenablage nicht |
+| `set_clipboard_to_file_ref` |  |  | x |  | ändert die Zwischenablage nicht |
+| `type_keystroke` | x |  |  |  |  |
+| `type_text` | x |  |  |  |  |
+| `insert_text_by_pasting` | x |  |  |  |  |
+| `move_click_mouse` | x |  |  |  |  |
+| `press_button` | x |  |  |  |  |
+| `scroll_wheel` | x |  |  |  |  |
+| `pause` | x |  |  |  |  |
+| `type_modifiers` |  |  | x |  | wartet nur, drückt keine Taste |
+| `simulate_hardware_key` |  |  | x |  | sendet keine Taste |
+| `if_then_else` | x |  |  |  |  |
+| `repeat` | x |  |  |  |  |
+| `while_loop` | x |  |  |  |  |
+| `until_loop` | x |  |  |  |  |
+| `for_each` | x |  |  |  |  |
+| `try_catch` | x |  |  |  |  |
+| `execute_macro` |  |  | x |  | ruft kein Makro auf und meldet trotzdem Erfolg |
+| `cancel_macro` | x |  |  |  |  |
+| `comment` | x |  |  |  |  |
+| `group` | x |  |  |  |  |
+| `switch_case` | x |  |  |  |  |
+| `pause_until` | x |  |  |  |  |
+| `break_from_loop` | x |  |  |  |  |
+| `continue_loop` | x |  |  |  |  |
+| `throw` | x |  |  |  |  |
+| `assert` | x |  |  |  |  |
+| `set_action_delay` |  |  | x |  | wird gespeichert, aber nie angewendet |
+| `retry_this_loop` | x |  |  |  |  |
+| `execute_subroutine` |  |  | x |  | ruft kein Makro auf und meldet trotzdem Erfolg |
+| `return_from_subroutine` |  |  | x |  | beendet das Makro, der Wert kommt nirgends an |
+| `semaphore_lock` |  |  | x |  | sperrt nichts |
+| `semaphore_unlock` |  |  | x |  | gibt nichts frei |
+| `trigger_macro_by_name` | x |  |  |  |  |
+| `cancel_specific_macro` | x |  |  |  |  |
+| `cancel_all_macros` | x |  |  |  |  |
+| `cancel_other_macros` | x |  |  |  |  |
+| `enable_disable_macro` | x |  |  |  |  |
+| `debugger_breakpoint` |  |  | x |  | hält nirgends an, auch nicht beim Debuggen |
+| `clear_typed_string_buffer` |  |  | x |  | Ereignis ohne Empfänger |
+| `open_file` | x |  |  |  |  |
+| `move_file` | x |  |  |  |  |
+| `copy_file` | x |  |  |  |  |
+| `trash_file` | x |  |  |  |  |
+| `delete_file` | x |  |  |  |  |
+| `create_folder` | x |  |  |  |  |
+| `read_file` | x |  |  |  |  |
+| `write_file` | x |  |  |  |  |
+| `get_file_attribute` | x |  |  |  |  |
+| `rename_file` | x |  |  |  |  |
+| `duplicate_file` | x |  |  |  |  |
+| `reveal_file` | x |  |  |  |  |
+| `create_unique_file` | x |  |  |  |  |
+| `set_file_attribute` |  |  | x |  | ändert nichts an der Datei |
+| `recursive_delete` | x |  |  |  |  |
+| `activate_app` | x |  |  |  |  |
+| `quit_app` | x |  |  |  |  |
+| `hide_app` | x |  |  |  |  |
+| `system_sleep` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `set_volume` | x |  |  |  |  |
+| `set_brightness` |  |  |  | x | kein Monitor mit Helligkeitsregler |
+| `restart_computer` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `shut_down_computer` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `log_out` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `start_screen_saver` | x |  |  |  |  |
+| `sleep_screen` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `wake_screen` | x |  |  |  | Eingabe kommt an, der Bildschirm war nicht aus (sleep_screen ist gesperrt) |
+| `toggle_mute` | x |  |  |  |  |
+| `set_audio_device` |  |  | x |  | schaltet nichts um |
+| `set_dark_mode` | x |  |  |  |  |
+| `set_screen_resolution` |  |  |  | x | der Bildschirm kann nur 1280 × 800 |
+| `set_desktop_image` | x |  |  |  |  |
+| `play_sound` | x |  |  |  | Aufruf gelingt, Ton nicht hörbar geprüft |
+| `activate_last_app` | x |  |  |  |  |
+| `activate_next_app` | x |  |  |  | dasselbe wie activate_last_app |
+| `quit_all_apps` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `quit_other_apps` |  |  |  | x | Sperrliste, nie ausgeführt |
+| `hide_all_apps` | x |  |  |  |  |
+| `hide_other_apps` |  |  | x |  | minimiert nichts |
+| `show_all_apps` | x |  |  |  |  |
+| `system_notification` | x |  |  |  |  |
+| `alert` | x |  |  |  |  |
+| `beep` | x |  |  |  | Aufruf gelingt, Ton nicht hörbar geprüft |
+| `speak_text` | x |  |  |  | Aufruf gelingt, Ton nicht hörbar geprüft |
+| `log` |  |  | x |  | schreibt nur in die Fehlerausgabe der Engine, nicht ins Protokoll |
+| `set_variable` | x |  |  |  |  |
+| `set_variable_calc` | x |  |  |  |  |
+| `search_replace` | x |  |  |  |  |
+| `filter_variable` | x |  |  |  |  |
+| `set_dictionary_value` | x |  |  |  |  |
+| `append_variable` | x |  |  |  |  |
+| `prepend_variable` | x |  |  |  |  |
+| `substring_variable` | x |  |  |  |  |
+| `set_json_value` | x |  |  |  |  |
+| `set_variables_from_json` | x |  |  |  |  |
+| `split_path` | x |  |  |  |  |
+| `random_variable` | x |  |  |  |  |
+| `open_url` | x |  |  |  |  |
+| `get_url_from_browser` | x |  |  |  |  |
+| `http_request` | x |  |  |  |  |
+| `search_the_web` | x |  |  |  |  |
+| `display_text` | x |  |  |  |  |
+| `highlight_location` |  |  | x |  | Ereignis ohne Empfänger |
+| `execute_shell_script` | x |  |  |  |  |
+| `execute_javascript` | x |  |  |  |  |
+| `find_image_on_screen` | x |  |  |  |  |
+| `capture_screen` | x |  |  |  |  |
+| `ocr_screen_region` | x |  |  |  |  |
+| `click_ui_element` | x |  |  |  |  |
+| `select_menu_item` | x |  |  |  |  |
+| `prompt_for_input` | x |  |  |  |  |
+| `prompt_with_list` | x |  |  |  |  |
+| `prompt_for_file` |  |  | x |  | fragt nur mit einem Textfeld, ohne Dateiauswahl |
+| `prompt_for_screen_rectangle` |  |  | x |  | zeigt ein Textfeld statt einer Auswahl auf dem Bildschirm |
+| `custom_html_prompt` |  |  | x |  | zeigt ein Textfeld statt des HTML |
+| `display_progress` |  |  | x |  | Ereignis ohne Empfänger |
+| `manipulate_window` | x |  |  |  |  |
+| `bring_window_to_front` | x |  |  |  |  |
+| `select_window` | x |  |  |  |  |
+| `move_window` | x |  |  |  |  |
+| `resize_window` | x |  |  |  |  |
+| `media_play_pause` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
+| `media_next_track` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
+| `media_prev_track` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
+| `media_stop` | x |  |  |  | die Taste kommt an, ein Player lief nicht |
+| `new_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `next_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `prev_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `select_browser_tab` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `set_browser_url` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `get_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `set_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `set_browser_checkbox` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `submit_browser_form` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `click_browser_link` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `focus_browser_field` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `wait_for_browser_load` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `execute_js_in_browser` |  |  | x |  | Browser-Steuerung fehlt (B10), meldet trotzdem Erfolg |
+| `create_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `resize_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `resize_image_to_fit` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `crop_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `rotate_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `flip_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `trim_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `composite_image` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `draw_shape` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `get_image_size` |  |  | x |  | setzt immer 0 × 0 (B11) |
+| `resize_canvas` |  |  | x |  | Bildbearbeitung fehlt (B11) |
+| `telegram_send_message` |  |  |  | x | kein Bot-Token in der VM |
+| `telegram_read_messages` |  |  |  | x | kein Bot-Token in der VM |
+| `telegram_send_photo` |  |  |  | x | kein Bot-Token in der VM |
+| `telegram_send_file` |  |  |  | x | kein Bot-Token in der VM |
+| `telegram_get_updates` |  |  |  | x | kein Bot-Token in der VM |
+| `telegram_reply_to_message` |  |  |  | x | kein Bot-Token in der VM |
+| `import_error` | x |  |  |  | Platzhalter, wird übersprungen |
+| `activate_neural_network` |  |  | x |  | die Engine kennt diese Action nicht |
+| **Summe: 169** | **106** | **0** | **48** | **15** | |
+
+### Testausgabe
+
+```
+Action-Test auf dem Desktop  169 Actions: 106 ok, 0 failed, 48 stub, 15 skipped (74 s)
+cargo test --workspace       10 (App) + 100 (Engine) passed; 0 failed; 1 ignored (der Action-Test)
+Desktop-Sitzung (Engine)     96 passed; 0 failed; 4 filtered out (Prozess-Tests)
+npx vitest run               13 Dateien, 99 passed
+npx tsc --noEmit             0 Fehler
+Trigger und Not-Aus          22 Prüfungen, 0 failed
+App-Prüfung auf dem Desktop  26 Prüfungen, 0 failed
+Funktionen auf dem Desktop   23 Prüfungen, 0 failed
+Smoke-Test in Notepad        5/6, 6/6, 5/6 (siehe „Offen“)
 ```

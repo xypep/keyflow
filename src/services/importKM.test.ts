@@ -35,6 +35,15 @@ describe('importKMMacros', () => {
     ])
   })
 
+  it('keeps the window a window action is for', () => {
+    const title = '<key>WindowTitle</key><string>Editor</string>'
+    const result = importKMMacros(macro(
+      action('ManipulateWindow', title + '<key>Action</key><string>Maximize</string>') + action('BringWindowToFront', title)))
+    expect(result.macros[0].actions.map((a) => a.params)).toEqual([
+      { windowTitle: 'Editor', operation: 'maximize' }, { windowTitle: 'Editor' },
+    ])
+  })
+
   it('writes the trigger settings the engine reads', () => {
     const result = importKMMacros(macro('',
       '<dict><key>MacroTriggerType</key><string>TypedString</string><key>SimulatedKeystrokes</key><string>;mfg</string></dict>' +

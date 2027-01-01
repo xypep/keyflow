@@ -170,6 +170,35 @@ fn failed_actions_are_reported() {
     assert!(done["error"].as_str().unwrap().contains("kaputt"));
 }
 
+/// Leaving a loop early used to end the whole macro while debugging or testing
+#[test]
+fn loops_can_be_left_in_every_mode() {
+    let action = |id: &str, kind: &str, params: Value| json!({ "id": id, "type": kind, "params": params });
+    let twice = json!({ "id": "r", "type": "repeat", "params": { "count": 3, "variable": "n" }, "children": [
+        { "id": "i", "type": "if_then_else", "params": { "condition": { "type": "variable_equals", "variable": "n", "value": "2" } },
+          "thenActions": [action("b", "break_from_loop", json!({}))], "elseActions": [action("c", "continue_loop", json!({}))] },
+        action("never", "comment", json!({ "text": "x" })),
+    ] });
+    let actions = json!([twice, action("after", "set_variable", json!({ "variable": "x", "value": "%n%" }))]);
+    for (method, started, done) in [
+        ("execute_macro", "action_started", "execution_complete"),
+        ("test_macro", "test_action", "test_finished"),
+        ("debug_macro", "debug_action_executing", "debug_finished"),
+    ] {
+        let test = Test::new();
+        test.start(method, "m", actions.clone());
+        if method == "debug_macro" {
+            test.event("debug_paused");
+            test.call("debug_continue", json!({})).unwrap();
+        }
+        let end = test.event(done);
+        assert!(end["error"].is_null(), "{method}: {end}");
+        let events = test.output.0.0.lock().unwrap();
+        let ids: Vec<_> = events.iter().filter(|e| e["event"] == started).map(|e| e["data"]["action_id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["r", "i", "c", "i", "b", "after"], "{method}");
+    }
+}
+
 #[test]
 fn debugging_steps_through_and_stops() {
     let test = Test::new();

@@ -60,23 +60,24 @@ keyflow/
 |---|---|
 | Makro-Verwaltung | Gruppen, Makros, Editor, Persistenz als JSON in `%APPDATA%\KeyFlow` |
 | Actions (Engine) | Clipboard, Interface/Input, Control-Flow, Variablen, Text, File-Ops, Window-Mgmt, System, Media, Notifications, Execute (Shell/Script), Web (HTTP), Telegram, OCR, Image-Match |
-| Triggers (⚠️ nur Hotkey feuert, siehe [`REVIEW.md`](REVIEW.md) B1) | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String |
+| Triggers | Hotkey, Timer, File-Watch, Window-Watch, Clipboard-Watch, App-Focus, Typed-String. Den Telegram-Trigger kennt die Engine nicht |
 | Tools | Debugger (Step/Continue), Testfenster, Recorder, Dashboard, Insights (Nutzung, Protokoll, Profiler), Snapshots/Diff |
 | Import/Export | Keyboard Maestro (Import + Export), Power Automate, KeyFlow v1 |
 | NN-Agent | Graph-Editor, Property-Panel, Agent-Toolbar, Rust-NN-Engine, Templates (u. a. Cookie Clicker), RPCs `start/pause/resume/reset_agent`, `save/load_weights` |
 
-### 🟡 Nur Stub / unvollständig (Engine loggt nur „not yet implemented“)
+### 🟡 Nur Stub / unvollständig
 
-| Action / Feature | Stelle | Grund |
-|---|---|---|
-| Browser-Automation (13 Actions: `set_browser_url`, `click_browser_link`, `*_browser_field`, Tabs …) | `rust-engine/src/executor/mod.rs:1102` | braucht CDP |
-| Image-Manipulation (`crop/resize/rotate/flip/trim/composite/create_image`, `get_image_size`) | `rust-engine/src/executor/mod.rs:1111` | braucht `image`-Crate |
-| `execute_macro` (Makro ruft Makro) | `rust-engine/src/executor/mod.rs:392` | keine Macro-Registry |
-| Semaphore lock/unlock | `rust-engine/src/executor/mod.rs:798` | – |
-| `set_action_delay` (wird gespeichert, nicht angewendet) | `rust-engine/src/executor/mod.rs:782` | – |
-| Clipboard auf Bild setzen | `rust-engine/src/executor/mod.rs:934` | – |
-| Audio-Device setzen, „Hide other apps“ | `rust-engine/src/executor/mod.rs:1001`, `:1015` | – |
-| Style auf Clipboard (RTF) | `rust-engine/src/executor/mod.rs:1191` | – |
+48 Actions bewirken nichts und melden trotzdem Erfolg. Die vollständige Liste steht in der Tabelle von Etappe 4 in [`RUN_REPORT.md`](RUN_REPORT.md), ein Test hält sie aktuell.
+
+| Gruppe | Grund |
+|---|---|
+| 13 Browser-Actions (B10) | braucht CDP |
+| 11 Bild-Actions (B11) | braucht `image`-Crate |
+| `execute_macro`, `execute_subroutine`, `return_from_subroutine` | keine Macro-Registry, `trigger_macro_by_name` funktioniert |
+| Semaphore, `set_action_delay`, `debugger_breakpoint`, `log` | – |
+| Zwischenablage auf Bild, Datei, Verlauf oder Stil setzen | – |
+| Dateiauswahl, HTML-Abfrage, Bildschirmbereich, Fortschritt, Markierung | fehlen in der Oberfläche |
+| Audio-Device setzen, „Hide other apps“, `type_modifiers`, `simulate_hardware_key`, `set_file_attribute` | – |
 
 ### ❌ Fehlt komplett
 

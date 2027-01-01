@@ -19,49 +19,14 @@ pub fn get_url_from_browser() -> Result<String, String> {
     eprintln!("[Web] Getting URL from browser");
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        // Use UI Automation to read the address bar from common browsers
-        let script = r#"
-            Add-Type -AssemblyName UIAutomationClient
-            $root = [System.Windows.Automation.AutomationElement]::RootElement
-
-            # Try Chrome, Edge, Firefox
-            $browsers = @('Chrome', 'Edge', 'Firefox')
-            foreach ($browser in $browsers) {
-                $condition = New-Object System.Windows.Automation.PropertyCondition(
-                    [System.Windows.Automation.AutomationElement]::NameProperty,
-                    $browser,
-                    [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase
-                )
-                # Simple fallback: read the window title which often contains the URL
-            }
-
-            # Fallback: get the foreground window title
-            Add-Type -TypeDefinition @"
-                using System;
-                using System.Runtime.InteropServices;
-                public class Win32 {
-                    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-                    [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
-                }
-"@
-            $hwnd = [Win32]::GetForegroundWindow()
-            $sb = New-Object System.Text.StringBuilder 512
-            [Win32]::GetWindowText($hwnd, $sb, 512) | Out-Null
-            $title = $sb.ToString()
-
-            # Many browsers put the URL or page title in the window title
-            Write-Output $title
-        "#;
-
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-Command", script])
-            .creation_flags(0x08000000)
-            .output_cancellable()
-            .map_err(|e| format!("Failed to get browser URL: {}", e))?;
-
-        let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        return Ok(result);
+        use super::window_mgmt::{open_windows, program_of};
+        const BROWSERS: [&str; 7] = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "chromium.exe"];
+        // The one that was used last is in front of the others
+        let window = open_windows().into_iter().find(|hwnd| {
+            let has_title = unsafe { winapi::um::winuser::GetWindowTextLengthW(*hwnd) > 0 };
+            has_title && program_of(*hwnd).is_some_and(|p| BROWSERS.iter().any(|b| b.eq_ignore_ascii_case(&p)))
+        });
+        crate::windows::ui_automation::browser_url(window.ok_or("No browser window is open")?)
     }
 
     #[cfg(not(windows))]
@@ -77,7 +42,7 @@ pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Resul
         use std::os::windows::process::CommandExt;
 
         let mut script = format!(
-            "$ProgressPreference = 'SilentlyContinue'; $params = @{{ Uri = '{}'; Method = '{}'; UseBasicParsing = $true }}; ",
+            "$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); $params = @{{ Uri = '{}'; Method = '{}'; UseBasicParsing = $true }}; ",
             ps_escape(url),
             ps_escape(method)
         );
@@ -100,12 +65,15 @@ pub fn http_request(url: &str, method: &str, headers: &str, body: &str) -> Resul
         // Add body if present
         if !body.is_empty() {
             script.push_str(&format!(
-                "$params['Body'] = '{}'; ",
+                "$params['Body'] = [Text.Encoding]::UTF8.GetBytes('{}'); ",
                 ps_escape(body)
             ));
         }
 
-        script.push_str("try { $resp = Invoke-WebRequest @params; $resp.Content } catch { throw $_.Exception.Message }");
+        script.push_str("try { $resp = Invoke-WebRequest @params } catch { throw $_.Exception.Message }; \
+            $enc = [Text.Encoding]::UTF8; \
+            if (\"$($resp.Headers['Content-Type'])\" -match 'charset=\"?([\\w-]+)') { try { $enc = [Text.Encoding]::GetEncoding($Matches[1]) } catch {} }; \
+            [Console]::Out.Write($enc.GetString($resp.RawContentStream.ToArray()))");
 
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])

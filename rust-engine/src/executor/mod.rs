@@ -82,6 +82,7 @@ pub enum ExecError {
     Cancelled,
     Break,      // break from loop
     Continue,   // continue to next iteration
+    Retry,      // do this iteration again
 }
 
 impl ExecError {
@@ -91,6 +92,7 @@ impl ExecError {
             ExecError::Cancelled => "Macro cancelled".to_string(),
             ExecError::Break => "Break outside of loop".to_string(),
             ExecError::Continue => "Continue outside of loop".to_string(),
+            ExecError::Retry => "Retry outside of loop".to_string(),
         }
     }
 }
@@ -125,7 +127,7 @@ pub fn execute_macro(macro_def: &MacroDefinition, events: &Events, prompt_state:
 
     match execute_action_list(&macro_def.actions, &mut vars, events, prompt_state) {
         // Break/Continue at top level is a no-op (not inside a loop)
-        Ok(_) | Err(ExecError::Break) | Err(ExecError::Continue) => RunOutcome::Completed,
+        Ok(_) | Err(ExecError::Break | ExecError::Continue | ExecError::Retry) => RunOutcome::Completed,
         Err(ExecError::Cancelled) => RunOutcome::Cancelled,
         Err(ExecError::ActionError(e)) => RunOutcome::Failed(e),
     }
@@ -176,12 +178,8 @@ fn execute_action(
             }));
             return Err(ExecError::Cancelled);
         }
-        Err(ExecError::Break) => {
-            return Err(ExecError::Break);
-        }
-        Err(ExecError::Continue) => {
-            return Err(ExecError::Continue);
-        }
+        // For the loop around this action
+        Err(ExecError::Break | ExecError::Continue | ExecError::Retry) => {}
         Err(ExecError::ActionError(e)) => {
             events.emit("action_error", serde_json::json!({
                 "action_id": action.id,
@@ -241,6 +239,92 @@ fn ask(
     }
 }
 
+/// Actions that contain other actions. `run` executes such a list; debugging
+/// and testing bring their own.
+fn run_block(
+    action: &Action,
+    params: &Value,
+    vars: &mut HashMap<String, String>,
+    run: &mut dyn FnMut(&[Action], &mut HashMap<String, String>) -> Result<(), ExecError>,
+) -> Result<(), ExecError> {
+    let holds = |vars: &HashMap<String, String>| {
+        let condition = params.get("condition").cloned().unwrap_or(serde_json::json!({"type": "true"}));
+        actions::control_flow::evaluate_condition(&condition, vars).map_err(ExecError::ActionError)
+    };
+    // One pass of a loop, false if the loop ends with it
+    let mut pass = |vars: &mut HashMap<String, String>| loop {
+        check_cancelled()?;
+        match run(&action.children, vars) {
+            Ok(()) | Err(ExecError::Continue) => return Ok(true),
+            Err(ExecError::Break) => return Ok(false),
+            Err(ExecError::Retry) => {}
+            Err(e) => return Err(e),
+        }
+    };
+    let max_passes = get_i64(params, "maxIterations", 100).max(0) as u64;
+
+    match action.action_type.as_str() {
+        "if_then_else" => {
+            let list = if holds(vars)? { &action.then_actions } else { &action.else_actions };
+            run(list, vars)
+        }
+        "repeat" => {
+            let variable = get_str(params, "variable", "");
+            for i in 0..get_i64(params, "count", 1).max(0) {
+                if !variable.is_empty() {
+                    vars.insert(variable.to_string(), (i + 1).to_string());
+                }
+                if !pass(vars)? { break; }
+            }
+            Ok(())
+        }
+        "while_loop" => {
+            for _ in 0..max_passes {
+                if !holds(vars)? || !pass(vars)? { break; }
+            }
+            Ok(())
+        }
+        "until_loop" => {
+            for _ in 0..max_passes.max(1) {
+                if !pass(vars)? || holds(vars)? { break; }
+            }
+            Ok(())
+        }
+        "for_each" => {
+            let items = actions::control_flow::get_for_each_items(get_str(params, "source", "lines"), get_str(params, "value", ""))
+                .map_err(ExecError::ActionError)?;
+            for item in items {
+                vars.insert(get_str(params, "variable", "item").to_string(), item);
+                if !pass(vars)? { break; }
+            }
+            Ok(())
+        }
+        "try_catch" => match run(action.try_block(), vars) {
+            Err(ExecError::ActionError(e)) => {
+                eprintln!("[ControlFlow] Caught error: {}", e);
+                vars.insert("__error".to_string(), e);
+                run(&action.else_actions, vars)
+            }
+            result => result,
+        },
+        "switch_case" => {
+            // Each child belongs to the case at its place, an empty last case is the default
+            let value = vars.get(get_str(params, "variable", "")).cloned().unwrap_or_default();
+            let cases = params.get("cases").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or_default();
+            let hit = cases.iter().enumerate().position(|(i, case)| {
+                let case = case.get("value").and_then(|v| v.as_str()).unwrap_or("");
+                case == value || (case.is_empty() && i == cases.len() - 1)
+            });
+            match hit.and_then(|i| action.children.get(i..=i)) {
+                Some(child) => run(child, vars),
+                None => Ok(()),
+            }
+        }
+        // Group
+        _ => run(&action.children, vars),
+    }
+}
+
 /// Dispatch to the correct action handler
 fn run_action(
     action: &Action,
@@ -292,6 +376,12 @@ fn run_action(
             let y = get_i64(params, "y", 0) as i32;
             let button = get_str(params, "button", "left");
             let click_type = get_str(params, "clickType", "single");
+            let (x, y) = if get_bool(params, "relative", false) {
+                let from = crate::input::mouse::position().map_err(map_err)?;
+                (from.0 + x, from.1 + y)
+            } else {
+                (x, y)
+            };
             actions::interface::move_click_mouse(x, y, button, click_type).map_err(map_err)
         }
         "press_button" => {
@@ -310,130 +400,8 @@ fn run_action(
         }
 
         // ── Control Flow ──
-        "if_then_else" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(serde_json::json!({"type": "true"}));
-            let result = actions::control_flow::evaluate_condition(&condition, vars)
-                .map_err(map_err)?;
-
-            eprintln!("[ControlFlow] If condition evaluated to: {}", result);
-            if result {
-                execute_action_list(&action.then_actions, vars, events, prompt_state)?;
-            } else {
-                execute_action_list(&action.else_actions, vars, events, prompt_state)?;
-            }
-            Ok(())
-        }
-
-        "repeat" => {
-            let count = get_i64(params, "count", 1).max(0) as u64;
-            let var_name = get_str(params, "variable", "");
-
-            eprintln!("[ControlFlow] Repeat {} times", count);
-            for i in 0..count {
-                if !var_name.is_empty() {
-                    vars.insert(var_name.to_string(), (i + 1).to_string());
-                }
-                match execute_action_list(&action.children, vars, events, prompt_state) {
-                    Ok(_) => {},
-                    Err(ExecError::Break) => break,
-                    Err(ExecError::Continue) => continue,
-                    Err(e) => return Err(e),
-                }
-            }
-            Ok(())
-        }
-
-        "while_loop" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(serde_json::json!({"type": "true"}));
-            let max_iter = get_i64(params, "maxIterations", 100).max(0) as u64;
-            let mut iter = 0;
-
-            while iter < max_iter {
-                let result = actions::control_flow::evaluate_condition(&condition, vars)
-                    .map_err(map_err)?;
-                if !result { break; }
-                match execute_action_list(&action.children, vars, events, prompt_state) {
-                    Ok(_) => {},
-                    Err(ExecError::Break) => break,
-                    Err(ExecError::Continue) => { iter += 1; continue; },
-                    Err(e) => return Err(e),
-                }
-                iter += 1;
-            }
-            eprintln!("[ControlFlow] While loop ran {} iterations", iter);
-            Ok(())
-        }
-
-        "until_loop" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(serde_json::json!({"type": "true"}));
-            let max_iter = get_i64(params, "maxIterations", 100).max(0) as u64;
-            let mut iter = 0;
-
-            loop {
-                match execute_action_list(&action.children, vars, events, prompt_state) {
-                    Ok(_) => {},
-                    Err(ExecError::Break) => break,
-                    Err(ExecError::Continue) => {
-                        iter += 1;
-                        if iter >= max_iter { break; }
-                        let result = actions::control_flow::evaluate_condition(&condition, vars)
-                            .map_err(map_err)?;
-                        if result { break; }
-                        continue;
-                    },
-                    Err(e) => return Err(e),
-                }
-                iter += 1;
-                let result = actions::control_flow::evaluate_condition(&condition, vars)
-                    .map_err(map_err)?;
-                if result || iter >= max_iter { break; }
-            }
-            eprintln!("[ControlFlow] Until loop ran {} iterations", iter);
-            Ok(())
-        }
-
-        "for_each" => {
-            let source = get_str(params, "source", "lines");
-            let value = get_str(params, "value", "");
-            let var_name = get_str(params, "variable", "item");
-
-            let items = actions::control_flow::get_for_each_items(source, value)
-                .map_err(map_err)?;
-
-            eprintln!("[ControlFlow] For each: {} items from '{}'", items.len(), source);
-            for item in &items {
-                vars.insert(var_name.to_string(), item.clone());
-                match execute_action_list(&action.children, vars, events, prompt_state) {
-                    Ok(_) => {},
-                    Err(ExecError::Break) => break,
-                    Err(ExecError::Continue) => continue,
-                    Err(e) => return Err(e),
-                }
-            }
-            Ok(())
-        }
-
-        "try_catch" => {
-            eprintln!("[ControlFlow] Try/Catch block");
-            match execute_action_list(action.try_block(), vars, events, prompt_state) {
-                Ok(_) => Ok(()),
-                Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
-                Err(ExecError::Break) => Err(ExecError::Break),
-                Err(ExecError::Continue) => Err(ExecError::Continue),
-                Err(ExecError::ActionError(e)) => {
-                    eprintln!("[ControlFlow] Caught error: {}", e);
-                    // Set error variable for the catch block
-                    vars.insert("__error".to_string(), e);
-                    execute_action_list(&action.else_actions, vars, events, prompt_state)?;
-                    Ok(())
-                }
-            }
+        "if_then_else" | "repeat" | "while_loop" | "until_loop" | "for_each" | "try_catch" | "group" | "switch_case" => {
+            run_block(action, params, vars, &mut |list, vars| execute_action_list(list, vars, events, prompt_state))
         }
 
         "execute_macro" => {
@@ -452,39 +420,6 @@ fn run_action(
             // No-op, just log
             let text = get_str(params, "text", "");
             eprintln!("[Comment] {}", crate::logging::brief(text));
-            Ok(())
-        }
-
-        "group" => {
-            let name = get_str(params, "name", "Group");
-            eprintln!("[Group] '{}'", name);
-            execute_action_list(&action.children, vars, events, prompt_state)
-        }
-
-        "switch_case" => {
-            let var_name = get_str(params, "variable", "");
-            let var_val = vars.get(var_name).cloned().unwrap_or_default();
-            let cases = params.get("cases")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
-
-            eprintln!("[ControlFlow] Switch on '{}' = {}", var_name, crate::logging::brief(&var_val));
-
-            // Find matching case among children
-            // Each child corresponds to a case; last child can be default
-            for (i, case) in cases.iter().enumerate() {
-                let case_value = case.get("value")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                if case_value == var_val || (case_value.is_empty() && i == cases.len() - 1) {
-                    // Execute the matching child group
-                    if i < action.children.len() {
-                        execute_action(&action.children[i], vars, events, prompt_state)?;
-                    }
-                    break;
-                }
-            }
             Ok(())
         }
 
@@ -704,8 +639,8 @@ fn run_action(
             }
 
             if click_result && result.found {
-                // Click at the center of the found image
-                crate::input::mouse::click_at(result.x, result.y, "left")
+                // The result is the upper left corner
+                crate::input::mouse::click_at(result.x + result.width / 2, result.y + result.height / 2, "left")
                     .map_err(map_err)?;
             }
 
@@ -786,7 +721,7 @@ fn run_action(
             let title = get_str(params, "title", "Select");
             let message = get_str(params, "message", "");
             let variable = get_str(params, "variable", "selectedItem");
-            let items = params.get("items").cloned().unwrap_or(serde_json::json!([]));
+            let items = get_str_list(params, "items");
 
             eprintln!("[Executor] Prompt with list: '{}' -> var '{}'", title, variable);
 
@@ -845,14 +780,13 @@ fn run_action(
             Ok(())
         }
         "retry_this_loop" => {
-            // Same as continue - restart current iteration
-            Err(ExecError::Continue)
+            Err(ExecError::Retry)
         }
 
         // ── B2: Window Management ──
         "manipulate_window" => {
-            let title = get_str(params, "windowTitle", "");
-            let operation = get_str(params, "operation", "move");
+            let title = get_str(params, "windowTitle", get_str(params, "title", ""));
+            let operation = get_str(params, "operation", "maximize");
             let x = get_i64(params, "x", 0) as i32;
             let y = get_i64(params, "y", 0) as i32;
             let width = get_i64(params, "width", 800) as i32;
@@ -860,23 +794,23 @@ fn run_action(
             actions::window_mgmt::manipulate_window(title, operation, x, y, width, height).map_err(map_err)
         }
         "bring_window_to_front" => {
-            let title = get_str(params, "windowTitle", "");
+            let title = get_str(params, "windowTitle", get_str(params, "title", ""));
             actions::window_mgmt::bring_window_to_front(title).map_err(map_err)
         }
         "move_window" => {
-            let title = get_str(params, "windowTitle", "");
+            let title = get_str(params, "windowTitle", get_str(params, "title", ""));
             let x = get_i64(params, "x", 0) as i32;
             let y = get_i64(params, "y", 0) as i32;
             actions::window_mgmt::move_window(title, x, y).map_err(map_err)
         }
         "resize_window" => {
-            let title = get_str(params, "windowTitle", "");
+            let title = get_str(params, "windowTitle", get_str(params, "title", ""));
             let width = get_i64(params, "width", 800) as i32;
             let height = get_i64(params, "height", 600) as i32;
             actions::window_mgmt::resize_window(title, width, height).map_err(map_err)
         }
         "select_window" => {
-            let title = get_str(params, "windowTitle", "");
+            let title = get_str(params, "windowTitle", get_str(params, "title", ""));
             actions::window_mgmt::bring_window_to_front(title).map_err(map_err)
         }
 
@@ -937,7 +871,7 @@ fn run_action(
                     // RFC 4122 v4 UUID
                     let b: [u8; 16] = rng.gen();
                     format!(
-                        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-4{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+                        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-4{:x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
                         b[0], b[1], b[2], b[3],
                         b[4], b[5],
                         b[6] & 0x0f, b[7],
@@ -963,8 +897,7 @@ fn run_action(
         }
         "display_clipboard" => {
             let text = actions::clipboard::display_clipboard().map_err(map_err)?;
-            events.emit("display_text", serde_json::json!({"text": text, "title": "Clipboard Contents"}));
-            Ok(())
+            actions::text::display_text(&text, 3000, 24).map_err(map_err)
         }
         "set_clipboard_to_past" => {
             eprintln!("[Clipboard] Set to past clipboard - requires clipboard history");
@@ -1046,19 +979,26 @@ fn run_action(
         "activate_next_app" => actions::system::activate_next_app().map_err(map_err),
         "hide_all_apps" => actions::system::hide_all_apps().map_err(map_err),
         "quit_all_apps" => {
-            let exclusions = get_str_array(params, "exclusions");
+            let exclusions = get_str_list(params, "exclusions");
             actions::system::quit_all_apps(&exclusions).map_err(map_err)
         }
         "quit_other_apps" => {
-            actions::system::quit_all_apps(&[]).map_err(map_err)
+            #[cfg(windows)]
+            let current: Vec<String> = actions::window_mgmt::window_or_front("").ok()
+                .and_then(actions::window_mgmt::program_of).into_iter().collect();
+            #[cfg(not(windows))]
+            let current: Vec<String> = Vec::new();
+            actions::system::quit_all_apps(&current).map_err(map_err)
         }
         "hide_other_apps" => {
             eprintln!("[System] Hide other apps - not yet implemented");
             Ok(())
         }
         "show_all_apps" => {
-            eprintln!("[System] Show all apps - simulating Win+D to toggle");
-            actions::system::hide_all_apps().map_err(map_err)
+            eprintln!("[System] Show all apps");
+            #[cfg(windows)]
+            actions::window_mgmt::restore_all();
+            Ok(())
         }
 
         // ── B7: Prompt Extensions ──
@@ -1291,6 +1231,14 @@ fn parse_screen_region(params: &Value) -> Option<crate::windows::screen_capture:
     } else {
         None
     }
+}
+
+/// Several texts: an array, or what a form stores, one per line or separated
+/// by commas
+pub fn get_str_list(params: &Value, key: &str) -> Vec<String> {
+    let Some(text) = params.get(key).and_then(|v| v.as_str()) else { return get_str_array(params, key) };
+    let separator = if text.contains('\n') { '\n' } else { ',' };
+    text.split(separator).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
 }
 
 fn get_str_array(params: &Value, key: &str) -> Vec<String> {

@@ -105,7 +105,7 @@ pub fn debug_execute_macro(
             }));
             RunOutcome::Cancelled
         }
-        Err(ExecError::Break) | Err(ExecError::Continue) => {
+        Err(ExecError::Break | ExecError::Continue | ExecError::Retry) => {
             events.emit("debug_finished", json!({
                 "macro_id": macro_def.id,
                 "success": false,
@@ -186,7 +186,10 @@ fn debug_action(
     let result = match action.action_type.as_str() {
         "if_then_else" | "repeat" | "while_loop" | "until_loop" | "for_each"
         | "try_catch" | "group" | "switch_case" => {
-            debug_control_flow(action, vars, events, debug_state, continuing, prompt_state)
+            let params = template::resolve_params(&action.action_type, &action.params, vars);
+            super::run_block(action, &params, vars, &mut |list, vars| {
+                debug_action_list(list, vars, events, debug_state, continuing, prompt_state)
+            })
         }
         _ => {
             dispatch_action(action, vars, events, prompt_state)
@@ -219,129 +222,12 @@ fn debug_action(
                 "variables": vars_to_json(vars),
             }));
         }
-        Err(ExecError::Break) | Err(ExecError::Continue) => {
+        Err(ExecError::Break | ExecError::Continue | ExecError::Retry) => {
             // Propagate break/continue upward to be caught by loop handlers
         }
     }
 
     result
-}
-
-/// Handle control flow actions in debug mode (recurse into children)
-fn debug_control_flow(
-    action: &Action,
-    vars: &mut HashMap<String, String>,
-    events: &Events,
-    debug_state: &Arc<DebugState>,
-    continuing: &mut bool,
-    prompt_state: &Arc<PromptState>,
-) -> Result<(), ExecError> {
-    let map_err = |e: String| ExecError::ActionError(e);
-    let params = &template::resolve_params(&action.action_type, &action.params, vars);
-
-    match action.action_type.as_str() {
-        "if_then_else" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(json!({"type": "true"}));
-            let result = super::actions::control_flow::evaluate_condition(&condition, vars)
-                .map_err(map_err)?;
-            if result {
-                debug_action_list(&action.then_actions, vars, events, debug_state, continuing, prompt_state)?;
-            } else {
-                debug_action_list(&action.else_actions, vars, events, debug_state, continuing, prompt_state)?;
-            }
-            Ok(())
-        }
-        "repeat" => {
-            let count = super::get_i64(params, "count", 1).max(0) as u64;
-            let var_name = super::get_str(params, "variable", "");
-            for i in 0..count {
-                if !var_name.is_empty() {
-                    vars.insert(var_name.to_string(), (i + 1).to_string());
-                }
-                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
-            }
-            Ok(())
-        }
-        "while_loop" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(json!({"type": "true"}));
-            let max_iter = super::get_i64(params, "maxIterations", 100).max(0) as u64;
-            let mut iter = 0;
-            while iter < max_iter {
-                let result = super::actions::control_flow::evaluate_condition(&condition, vars)
-                    .map_err(map_err)?;
-                if !result { break; }
-                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
-                iter += 1;
-            }
-            Ok(())
-        }
-        "until_loop" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(json!({"type": "true"}));
-            let max_iter = super::get_i64(params, "maxIterations", 100).max(0) as u64;
-            let mut iter = 0;
-            loop {
-                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
-                iter += 1;
-                let result = super::actions::control_flow::evaluate_condition(&condition, vars)
-                    .map_err(map_err)?;
-                if result || iter >= max_iter { break; }
-            }
-            Ok(())
-        }
-        "for_each" => {
-            let source = super::get_str(params, "source", "lines");
-            let value = super::get_str(params, "value", "");
-            let var_name = super::get_str(params, "variable", "item");
-            let items = super::actions::control_flow::get_for_each_items(source, value)
-                .map_err(map_err)?;
-            for item in &items {
-                vars.insert(var_name.to_string(), item.clone());
-                debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)?;
-            }
-            Ok(())
-        }
-        "try_catch" => {
-            match debug_action_list(action.try_block(), vars, events, debug_state, continuing, prompt_state) {
-                Ok(_) => Ok(()),
-                Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
-                Err(ExecError::Break) => Err(ExecError::Break),
-                Err(ExecError::Continue) => Err(ExecError::Continue),
-                Err(ExecError::ActionError(e)) => {
-                    vars.insert("__error".to_string(), e);
-                    debug_action_list(&action.else_actions, vars, events, debug_state, continuing, prompt_state)?;
-                    Ok(())
-                }
-            }
-        }
-        "group" => {
-            debug_action_list(&action.children, vars, events, debug_state, continuing, prompt_state)
-        }
-        "switch_case" => {
-            let var_name = super::get_str(params, "variable", "");
-            let var_val = vars.get(var_name).cloned().unwrap_or_default();
-            let cases = params.get("cases")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
-            for (i, case) in cases.iter().enumerate() {
-                let case_value = case.get("value").and_then(|v| v.as_str()).unwrap_or("");
-                if case_value == var_val || (case_value.is_empty() && i == cases.len() - 1) {
-                    if i < action.children.len() {
-                        debug_action(&action.children[i], i, vars, events, debug_state, continuing, prompt_state)?;
-                    }
-                    break;
-                }
-            }
-            Ok(())
-        }
-        _ => dispatch_action(action, vars, events, prompt_state),
-    }
 }
 
 fn vars_to_json(vars: &HashMap<String, String>) -> serde_json::Value {

@@ -84,7 +84,7 @@ pub fn test_execute_macro(
             }));
             RunOutcome::Cancelled
         }
-        Err(ExecError::Break) | Err(ExecError::Continue) => {
+        Err(ExecError::Break | ExecError::Continue | ExecError::Retry) => {
             events.emit("test_finished", json!({
                 "macro_id": macro_def.id,
                 "success": false,
@@ -192,7 +192,7 @@ fn test_execute_action(
                 "description": description,
             }));
         }
-        Err(ExecError::Break) | Err(ExecError::Continue) => {
+        Err(ExecError::Break | ExecError::Continue | ExecError::Retry) => {
             // Propagate break/continue upward to be caught by loop handlers
         }
     }
@@ -215,46 +215,15 @@ fn sandbox_dispatch(
 
     match action.action_type.as_str() {
         // Control flow still works in sandbox mode
-        "if_then_else" => {
-            let condition = params.get("condition")
-                .cloned()
-                .unwrap_or(json!({"type": "true"}));
-            let result = super::actions::control_flow::evaluate_condition(&condition, vars)
-                .map_err(map_err)?;
-            if result {
-                test_execute_action_list(&action.then_actions, vars, events, mode, start, index, prompt_state)?;
-            } else {
-                test_execute_action_list(&action.else_actions, vars, events, mode, start, index, prompt_state)?;
-            }
-            Ok(())
+        // While and until wait for something that does not happen here
+        "if_then_else" | "repeat" | "for_each" | "switch_case" | "group" | "try_catch" => {
+            super::run_block(action, params, vars, &mut |list, vars| {
+                test_execute_action_list(list, vars, events, mode, start, index, prompt_state)
+            })
         }
-        "repeat" => {
-            let count = get_i64(params, "count", 1).max(0) as u64;
-            let var_name = get_str(params, "variable", "");
-            for i in 0..count {
-                if !var_name.is_empty() {
-                    vars.insert(var_name.to_string(), (i + 1).to_string());
-                }
-                test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state)?;
-            }
-            Ok(())
-        }
-        "group" => {
-            test_execute_action_list(&action.children, vars, events, mode, start, index, prompt_state)
-        }
-        "try_catch" => {
-            match test_execute_action_list(action.try_block(), vars, events, mode, start, index, prompt_state) {
-                Ok(_) => Ok(()),
-                Err(ExecError::Cancelled) => Err(ExecError::Cancelled),
-                Err(ExecError::Break) => Err(ExecError::Break),
-                Err(ExecError::Continue) => Err(ExecError::Continue),
-                Err(ExecError::ActionError(e)) => {
-                    vars.insert("__error".to_string(), e);
-                    test_execute_action_list(&action.else_actions, vars, events, mode, start, index, prompt_state)?;
-                    Ok(())
-                }
-            }
-        }
+        "break_from_loop" => Err(ExecError::Break),
+        // Doing it again would never end, nothing has changed
+        "continue_loop" | "retry_this_loop" => Err(ExecError::Continue),
         "cancel_macro" => Err(ExecError::Cancelled),
         "comment" => Ok(()),
 

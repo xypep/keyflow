@@ -128,12 +128,12 @@ Ziel: Wissen, was **vor** dem Umbau funktioniert.
 
 ### Etappe 4 – Automatischer Action-Test
 
-- [ ] Test-Harness: pro Action ein Mini-Makro + Prüfung (Datei-Inhalt, Clipboard, Variable, Fenstertitel)
-- [ ] Alle Actions außer Sperrliste ausführen
-- [ ] Alle 7 Trigger-Arten der Engine je einmal echt auslösen, mit einem Trigger, der erst **nach** dem App-Start angelegt wurde
-- [ ] Not-Aus während einer langen Pause und einer Endlosschleife testen
-- [ ] Bericht als Tabelle: `action | ok | failed | stub | skipped (VM)` in `RUN_REPORT.md`
-- [ ] Bekannte Lücken bestätigen: `activate_neural_network` (Engine kennt sie nicht), Telegram-Trigger (Engine kennt ihn nicht), Stubs B10/B11
+- [x] Test-Harness: pro Action ein Mini-Makro + Prüfung (Datei-Inhalt, Clipboard, Variable, Fenstertitel)
+- [x] Alle Actions außer Sperrliste ausführen
+- [x] Alle 7 Trigger-Arten der Engine je einmal echt auslösen, mit einem Trigger, der erst **nach** dem App-Start angelegt wurde
+- [x] Not-Aus während einer langen Pause und einer Endlosschleife testen
+- [x] Bericht als Tabelle: `action | ok | failed | stub | skipped (VM)` in `RUN_REPORT.md`
+- [x] Bekannte Lücken bestätigen: `activate_neural_network` (Engine kennt sie nicht), Telegram-Trigger (Engine kennt ihn nicht), Stubs B10/B11
 
 **Fertig wenn:** Berichtstabelle mit Summenzeile im Gespräch ausgegeben.
 

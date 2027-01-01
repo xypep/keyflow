@@ -1844,11 +1844,13 @@ dependencies = [
  "lz4_flex",
  "ndarray",
  "rand",
+ "regex",
  "rquickjs",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "winapi",
+ "windows",
 ]
 
 [[package]]

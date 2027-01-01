@@ -22,6 +22,20 @@ describe('createAction', () => {
     expect(one.id).not.toBe(two.id)
   })
 
+  // A default under another name than the form uses shows up nowhere and never
+  // reaches the engine
+  it('uses only parameters that the forms know', () => {
+    const forms = Object.values(import.meta.glob('../components/actions/*Actions.tsx', { query: '?raw', import: 'default', eager: true })) as string[]
+    const withoutForm = ['collapsed']
+    for (const { type, defaultParams } of ACTION_REGISTRY) {
+      const form = forms.find((f) => f.includes(`case '${type}':`))
+      if (!form) continue
+      for (const key of Object.keys(defaultParams)) {
+        if (!withoutForm.includes(key)) expect(new RegExp(`params\\??\\.${key}\\b`).test(form), `${type}: ${key}`).toBe(true)
+      }
+    }
+  })
+
   it('clones with new ids at every depth', () => {
     const inner: MacroAction = { id: 'b', type: 'comment', params: { text: 'x' } }
     const copy = cloneAction({ id: 'a', type: 'if_then_else', params: {}, thenActions: [inner], elseActions: [] })
