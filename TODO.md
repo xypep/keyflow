@@ -7,7 +7,7 @@
 
 | # | To-Do | Status | Befund im Code |
 |---|---|---|---|
-| 1 | Obsidian-Node + Vault-Ordner in Settings auswählbar | ❌ | „Obsidian“ kommt im Code nicht vor |
+| 1 | Obsidian-Node + Vault-Ordner in Settings auswählbar | ⏳ | wird ein eingebautes **KeyFlow-Plugin**, geplant als GOAL.md Lauf 2, Etappe 10 |
 | 2 | Export nach Keyboard Maestro | ✅ | `src/services/kmExportService.ts` |
 | 3 | Starke Start-Animation (befriedigend, bleibt im Kopf) | ✅ | `src/pages/Loading.tsx`: zeigt die echten Startschritte, Klick oder Taste überspringt sie. Nochmal ansehen über das KeyFlow-Menü oben links |
 | 4 | Telegram funktioniert nicht + bessere Bot-Anleitung | 🟡 | 6 Actions gebaut (PowerShell `Invoke-RestMethod`), Fehlerursache unbekannt – auf Windows testen |
@@ -17,11 +17,11 @@
 | 8 | Favoriten + Kategorie-Seitenleiste für Actions | ✅ | `ActionPicker.tsx` |
 | 9 | Mehr Templates | 🟡 | 17 Makro-Templates (Text, Files, Windows, Productivity, System) + NN-Agent-Templates |
 | 10 | Template für AI | ✅ | „Explain Selection with AI“ in `src/services/templateService.ts` |
-| 11 | Obsidian-Template mit Tutorial für „alles“ | ❌ | fehlt |
+| 11 | Obsidian-Template mit Tutorial für „alles“ | ⏳ | aus dem KF 101, geplant als GOAL.md Lauf 2, Etappe 10 |
 | 12 | Einfache Approval-Node (Nutzer muss bestätigen) | ✅ | Action „Ask for Approval“ (`approval`), mit Zeitlimit |
 | 13 | **NEU:** Doppelklick auf Export-Datei → KeyFlow öffnet + importiert | ✅ | `src-tauri/src/opened.rs`, `src/pages/Import.tsx` |
-| 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ❌ | siehe Abschnitt 4 |
-| 15 | **NEU:** Mausbewegung mit einstellbarer Geschwindigkeit + Pfad | ❌ | `move_click_mouse` springt heute direkt ans Ziel (`rust-engine/src/input/mouse.rs`, `MOUSEEVENTF_ABSOLUTE`) – siehe Abschnitt 5 |
+| 14 | **NEU:** MCP-Server (KeyFlow per KI steuerbar) | ⏳ | geplant als GOAL.md Lauf 2, Etappe 8 (Makros) + 9 (NN-Agent) – siehe Abschnitt 4 |
+| 15 | **NEU:** Mausbewegung mit einstellbarer Geschwindigkeit + Pfad | ⏳ geplant: GOAL.md Lauf 2, Etappe 11 | `move_click_mouse` springt heute direkt ans Ziel (`rust-engine/src/input/mouse.rs`, `MOUSEEVENTF_ABSOLUTE`) – siehe Abschnitt 5 |
 | 16 | **NEU:** Not-Aus-Hotkey, stoppt jedes Makro sofort | ✅ | `rust-engine/src/emergency.rs`, Strg+Alt+F12 |
 | 17 | **NEU:** Variablen in jedem Textfeld, eine Schreibweise | ✅ | `rust-engine/src/executor/template.rs`, `%name%` |
 | 18 | **NEU:** Ask-AI-Action (Ollama, Claude, ChatGPT) | ✅ | `rust-engine/src/executor/actions/ai.rs`, Keys verschlüsselt in `rust-engine/src/secrets.rs` |
@@ -90,7 +90,9 @@ Zusätzlich Stubs außerhalb des Plans: 13 Browser-Actions (B10), 11 Image-Manip
 - [ ] Optional: zusätzlich als **Claude-Code-Plugin** (Skill + MCP-Server gebündelt)
 - Synergie: KF 101 dient auch als Basis für das Obsidian-Tutorial-Template (To-Do #11) – einmal schreiben, zweimal nutzen
 
-**Zeitpunkt:** nach dem Tauri-Umbau (GOAL.md Etappe 3). Makro-Teil zuerst, NN-Teil mit Track B.
+**Entscheidungen (2027-01-01):** Umfang Makros **und** NN-Agent · `run_macro` = Schalter **plus** Bestätigungsdialog bei jedem Start
+
+**Zeitpunkt:** GOAL.md Lauf 2, Etappe 8 (Makros) und 9 (NN-Agent).
 
 ## 5. Idee: Mausbewegung mit Geschwindigkeit und Pfad
 
@@ -113,8 +115,9 @@ Stand 2026-12-19, aus dem Redesign-Review.
 - Neue Parameter in `MoveClickMouseParams` (`src/models/action.ts`): `speed`, `smoothPath: boolean`, optional `jitter`.
 - Der Default bleibt *Instant*, damit bestehende Makros sich gleich verhalten.
 
+**Entschieden (2027-01-01):** Pfad nur für direkt aufeinanderfolgende Mausbewegungen.
+
 **Offen:**
-- Gilt der Pfad nur für direkt aufeinanderfolgende Mausbewegungen, oder auch über Pausen/andere Actions hinweg?
 - Soll der Recorder echte Bewegungen als Pfad aufzeichnen?
 
 ## 6. Feature-Ideen aus dem Code-Review

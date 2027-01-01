@@ -198,3 +198,128 @@ Follow GOAL.md stage <N> on branch feat/tauri. The goal is met when the stage's 
 Für Etappe 2 und 3 das Limit höher setzen (z. B. 80 Turns), sie sind deutlich größer als die anderen.
 
 Variante B ist robuster: ein Fehler in Etappe 3 blockiert nicht den ganzen Lauf, und nach jeder Etappe kann ein VM-Snapshot gesetzt werden.
+
+---
+
+# Lauf 2 – MCP-Server, Obsidian-Plugin, Mauspfad (Etappen 7–12)
+
+> Stand: 2027-01-01 · Basis: Ergebnis von Lauf 1 in [`RUN_REPORT.md`](RUN_REPORT.md) (Etappen 1–5 ✅, 6 🟡)
+> Regeln, Sperrliste und „skipped (VM)“ aus Abschnitt 2 gelten weiter. Arbeitsbranch bleibt `feat/tauri`.
+> Die fehlenden Actions (Bildbearbeitung B11, Browser B10, Named Clipboard direkt, Delete Past Clipboard, Eject Disk …) kommen **erst in Lauf 3**, damit dieser Block nicht zu groß wird.
+
+## 7.0 Vor dem Lauf
+
+- [ ] In der VM: `git checkout feat/tauri` → `git pull origin claude/festive-fermi-q9pqfc` (holt diesen Plan, reiner Fast-Forward)
+- [ ] VM-Snapshot erstellen
+- [ ] Optional: befristeten Anthropic-API-Key **nur als Umgebungsvariable** `ANTHROPIC_API_KEY` setzen, nie in eine Datei oder einen Commit. Wird nur für den Ask-AI-Regressionstest gebraucht. Für die MCP-Tests ist kein Key nötig: Claude Code in der VM ist selbst der MCP-Client
+- [ ] Obsidian in der VM installieren und einen Test-Vault unter `C:\kf-test\vault\` anlegen (für Etappe 10)
+
+## 7.1 Entscheidungen (2027-01-01)
+
+| Thema | Entscheidung |
+|---|---|
+| ChatGPT in Ask AI | bleibt drin, im UI als „untested“ markiert, kein Test |
+| MCP-Umfang | Makros **und** NN-Agent |
+| MCP-Transport | HTTP nur auf `127.0.0.1`, mit Token |
+| `run_macro` über MCP | Schalter „Run Macro via MCP“ (Standard aus, nur in der GUI änderbar) **plus** Bestätigungsdialog bei jedem Start |
+| Obsidian | wird ein **Plugin in KeyFlow** (optional, an/aus), kein Obsidian-Community-Plugin |
+| Plugin-System | nur **eingebaute** Plugins (im Code, an/aus schaltbar). Fremde Plugins nachladen: später, wegen Sicherheit |
+| Mauspfad | glatter Pfad nur für **direkt aufeinanderfolgende** Mausbewegungen, Pause oder andere Action beendet ihn. Standard bleibt *Instant* |
+
+## 7.2 Etappen
+
+### Etappe 7 – Aufräumen · **S**
+
+- [ ] `engine_tests::keys_can_be_set_but_not_read` nur unter Windows ausführen (`#[cfg(windows)]`), unter Linux schlägt er heute fehl
+- [ ] Telegram-Bot-Token aus `settings.json` in die DPAPI-Ablage (`rust-engine/src/secrets.rs`) umziehen, bestehende Tokens beim Start migrieren und aus `settings.json` löschen
+- [ ] Trigger-Arten ohne angemeldetes Makro schlafen lassen (kein Abfragen). Leerlauf vorher/nachher messen (RAM, CPU), Ziel: deutlich unter den heutigen 3 % eines Kerns
+- [ ] Rust-Warnungen beheben (aktuell ~40 unter Windows), keine `#[allow]`-Pauschallösungen
+- [ ] `npm audit`: nur Fixes ohne Breaking Changes einspielen, den Rest mit Begründung in `RUN_REPORT.md`
+- [ ] ChatGPT im Ask-AI-Dialog als „untested“ kennzeichnen
+
+**Fertig wenn:** `cargo test --workspace` und `npx vitest run` grün, Leerlauf-Messung vorher/nachher ausgegeben, Warnungszahl vorher/nachher ausgegeben.
+
+### Etappe 8 – MCP-Server: Makros + KF 101 · **L**
+
+Grundlage: [`TODO.md`](TODO.md) Abschnitt 4.
+
+- [ ] MCP-Server im Tauri-Backend mit dem offiziellen Rust-SDK `rmcp`, Transport Streamable HTTP, **nur** `127.0.0.1`, fester Standard-Port (in Settings änderbar)
+- [ ] Auth: zufälliges Token, in Settings anzeigen/kopieren/neu erzeugen, in der DPAPI-Ablage speichern
+- [ ] Settings-Bereich „MCP“: Server an/aus, Port, Token, Verbindungsanleitung für Claude Code und Claude Desktop zum Kopieren
+- [ ] Tools: `list_macros`, `get_macro`, `create_macro`, `update_macro`, `delete_macro`, `list_action_types` (mit Parameter-Schema), `list_templates`, `create_from_template`, `run_macro`, `get_run_log`
+- [ ] Jede Änderung per MCP erscheint sofort in der offenen App und läuft durch dieselbe Validierung wie der Editor. Ungültige Makros werden mit verständlichem Fehler abgelehnt
+- [ ] **Sicherheit `run_macro`:**
+  - [ ] Schalter „Run Macro via MCP“, Standard **aus**. Es gibt **kein** MCP-Tool, das ihn ändert
+  - [ ] Bei jedem Start ein Dialog „Claude möchte Makro X starten“ mit Rechte-Übersicht (`src/models/permissions.ts`) und Bestätigen/Ablehnen. Zeitablauf = abgelehnt (wie die Approval-Action)
+  - [ ] Manipulationsschutz: wird die Settings-Datei außerhalb der GUI geändert (Prüfsumme), ist MCP-Ausführung gesperrt, bis der Nutzer in der GUI bestätigt
+  - [ ] Sperrliste gefährlicher Actions gilt auch für MCP
+  - [ ] Not-Aus (Strg+Alt+F12) beendet auch per MCP gestartete Makros
+- [ ] **KF 101 für die KI:**
+  - [ ] Server Instructions (10–20 Zeilen): was KeyFlow ist, Regeln („erst `list_action_types`“, „Makros nie ohne Rückfrage an den Nutzer starten“)
+  - [ ] Resources: `kf://docs/101` (Makro, Action, Trigger, Variable `%name%`, 3 komplette Beispiele), `kf://docs/actions` (Katalog), `kf://docs/graph-schema`
+  - [ ] Tool `get_guide(topic)` mit denselben Inhalten
+  - [ ] Prompts: „Neues Makro bauen“, „Makro aus Template anpassen“
+  - [ ] KF 101 als Markdown unter `docs/kf101/` ablegen (wird in Etappe 10 für das Obsidian-Tutorial wiederverwendet)
+- [ ] **Test Ende-zu-Ende:** Claude Code in der VM verbindet sich per `claude mcp add` (HTTP + Token, Syntax in der Claude-Code-Doku prüfen). Eine frische Session (`claude -p`) baut aus einer Textbeschreibung ein Makro (z. B. „Datei in `C:\kf-test\` anlegen und Text hineinschreiben“), startet es, der Dialog wird bestätigt, das Ergebnis wird geprüft
+- [ ] Negativtests: falsches Token, Schalter aus, Dialog abgelehnt, Zeitablauf, Sperrlisten-Action, manipulierte Settings-Datei – alles wird abgelehnt und verständlich gemeldet
+
+**Fertig wenn:** Ende-zu-Ende-Test und alle Negativtests bestanden und ausgegeben, Tests grün.
+
+### Etappe 9 – MCP-Server: NN-Agent · **M**
+
+Grundlage: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md), [`NEURAL_NETWORK_AGENT_SPEC.md`](NEURAL_NETWORK_AGENT_SPEC.md).
+
+- [ ] Vorher **B0 aus `NN_AGENT_PLAN.md`** erledigen (Belohnung reparieren, `start_agent` lehnt bei laufendem Training ab), sonst trainiert die KI auf kaputten Belohnungen
+- [ ] Tools: `list_node_types` (mit Ports und Parametern), `create_agent_graph`, `update_agent_graph`, `validate_graph`, `start_training`, `pause_training`, `resume_training`, `reset_training`, `get_metrics`, `save_weights`, `load_weights`, `list_agent_templates`
+- [ ] `validate_graph` nutzt denselben Graph-Compiler wie die Engine und meldet Fehler pro Node/Port
+- [ ] `start_training` steht unter demselben Schutz wie `run_macro` (Schalter + Dialog), weil ein Agent Maus und Tastatur steuert. Ausnahme ohne Dialog: Graphen ohne Action-Nodes (z. B. XOR)
+- [ ] KF 101 um NN-Teil ergänzen: Aufbau eines Graphen, Port-Typen, Beispiel XOR
+- [ ] **Test:** eine frische Claude-Session baut per MCP das XOR-Netz aus einer Beschreibung, validiert, trainiert und liest Metriken. Spec-Meilenstein: konvergiert in < 1000 Epochen
+- [ ] Not-Aus beendet ein per MCP gestartetes Training
+
+**Fertig wenn:** XOR per MCP gebaut und konvergiert, Metriken ausgegeben, Tests grün.
+
+### Etappe 10 – Plugin-System + Obsidian-Plugin · **M**
+
+- [ ] Eingebautes Plugin-System: ein Plugin hat `id`, Name, Beschreibung, eigene Action-Typen, eigenen Settings-Bereich und eine eigene Kategorie im Action-Picker. In Settings → Plugins an/aus
+- [ ] Ist ein Plugin aus, verschwinden seine Actions aus dem Picker. Makros, die sie nutzen, zeigen einen klaren Hinweis statt abzustürzen
+- [ ] **Obsidian-Plugin** (erstes Plugin):
+  - [ ] Settings: Vault-Ordner per Ordner-Dialog wählen, prüfen, dass ein `.obsidian`-Ordner darin liegt
+  - [ ] Actions: Create Note, Append to Note, Prepend to Note, Read Note (in Variable), Search Notes (Text/Tag), Open Note (über `obsidian://`), Move Note to Folder, Add/Remove Tags (Frontmatter), Create Folder, Append to Daily Note
+  - [ ] Pfade nur innerhalb des gewählten Vaults (kein `..`), damit ein fremdes Makro nicht woanders schreibt
+  - [ ] Actions auch im MCP-Katalog (`list_action_types`) und in der Rechte-Übersicht („schreibt in deinen Obsidian-Vault“)
+- [ ] **Template „KeyFlow Tutorial in Obsidian“** (TODO #11): legt das KF 101 aus `docs/kf101/` als verlinkte Notizen im Vault an
+- [ ] Tests gegen den Test-Vault `C:\kf-test\vault\`
+
+**Fertig wenn:** alle Obsidian-Actions und das Template gegen den Test-Vault geprüft, Plugin an/aus geprüft, Tests grün.
+
+### Etappe 11 – Mausbewegung mit Geschwindigkeit und Pfad · **S**
+
+Grundlage: [`TODO.md`](TODO.md) Abschnitt 5.
+
+- [ ] `move_click_mouse` bekommt `speed` (*Instant* = Standard, *Fast*, *Natural* oder Dauer in ms) und `smoothPath` (an/aus), optional `jitter`
+- [ ] Engine (`rust-engine/src/input/mouse.rs`): Zwischenschritte per `SendInput` alle 5–10 ms, linear oder Catmull-Rom/Bezier
+- [ ] `smoothPath` verbindet nur **direkt aufeinanderfolgende** Mausbewegungen
+- [ ] Not-Aus bricht eine laufende Bewegung sofort ab
+- [ ] Editor: Felder „Speed“ und „Smooth path“ in den Properties, kleine Vorschau des Pfads bei mehreren Mausbewegungen in Folge
+- [ ] Bestehende Makros verhalten sich unverändert (Test)
+
+**Fertig wenn:** Bewegung in der VM gemessen (Zwischenpositionen, Dauer), Tests grün.
+
+### Etappe 12 – Release + Abschluss · **S**
+
+- [ ] Installer neu bauen, in der VM installieren, Update über die alte Version prüfen
+- [ ] Automatischen Action-Test aus Etappe 4 wiederholen (Regression), inkl. Obsidian-Actions
+- [ ] MCP nach Installation prüfen: Server startet, Token bleibt erhalten, Schalter ist standardmäßig aus
+- [ ] `RUN_REPORT.md` um Lauf 2 ergänzen, `TODO.md`/`INDEX.md` aktualisieren
+- [ ] `feat/tauri` nach GitHub pushen: `git push github feat/tauri` (nie `main`)
+
+**Fertig wenn:** Installer getestet, Regression ohne neue Fehler, Bericht ausgegeben, Push erfolgt.
+
+## 7.3 `/goal`-Bedingung für Lauf 2
+
+```text
+Follow GOAL.md section "Lauf 2" on branch feat/tauri. Work through stages 7-12 in order, committing after each stage with the stage number in the title. The goal is met when you have printed in this conversation: (1) the RUN_REPORT.md section for Lauf 2 showing a status for every stage 7-12, (2) the output of `cargo test --workspace` and `npx vitest run` from the final commit, (3) the end-to-end MCP test results from stages 8 and 9, and (4) `git status` showing a clean tree and the successful push of feat/tauri to the github remote. Never run actions on the GOAL.md block list, never push to main, never disable tests, never write API keys or tokens into files or commits. A stage that cannot be completed is marked failed in RUN_REPORT.md with a reason instead of being retried forever. Or stop after 200 turns.
+```
+
+Bei Problemen wieder Variante B (eine Etappe pro Session), Etappe 8 mit 80 Turns.
