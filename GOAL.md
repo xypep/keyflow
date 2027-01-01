@@ -293,7 +293,9 @@ Grundlage: [`NN_AGENT_PLAN.md`](NN_AGENT_PLAN.md), [`NEURAL_NETWORK_AGENT_SPEC.m
 
 **Fertig wenn:** alle Obsidian-Actions und das Template gegen den Test-Vault geprüft, Plugin an/aus geprüft, Tests grün.
 
-### Etappe 11 – Mausbewegung mit Geschwindigkeit und Pfad · **S**
+### Etappe 11 – Eingabe: Mauspfad + Hotkey-Konflikte · **M**
+
+#### 11a – Mausbewegung mit Geschwindigkeit und Pfad
 
 Grundlage: [`TODO.md`](TODO.md) Abschnitt 5.
 
@@ -304,7 +306,25 @@ Grundlage: [`TODO.md`](TODO.md) Abschnitt 5.
 - [ ] Editor: Felder „Speed“ und „Smooth path“ in den Properties, kleine Vorschau des Pfads bei mehreren Mausbewegungen in Folge
 - [ ] Bestehende Makros verhalten sich unverändert (Test)
 
-**Fertig wenn:** Bewegung in der VM gemessen (Zwischenpositionen, Dauer), Tests grün.
+#### 11b – Prüfen, ob ein Hotkey schon belegt ist (TODO #22)
+
+Beim Aufnehmen eines Hotkeys im Trigger-Editor (und bei `create_macro`/`update_macro` über MCP) prüfen und anzeigen, **wer** die Kombination schon nutzt:
+
+| Quelle | Wie prüfen | Anzeige |
+|---|---|---|
+| Eigene Makros + Not-Aus (Strg+Alt+F12) | interne Liste | „Already used by macro *X*“ |
+| Andere Programme (Discord, OBS, PowerToys …) | Test-Registrierung mit `RegisterHotKey`, sofort wieder `UnregisterHotKey`. Fehler `ERROR_HOTKEY_ALREADY_REGISTERED` = belegt | „Already used by another app“ (welche, lässt sich nicht ermitteln) |
+| Windows-eigene (Win+E, Win+R, Win+D, Win+V, Win+Shift+S, Alt+Tab …) | feste Liste im Code mit Beschreibung | „Windows shortcut: *File Explorer*“ |
+| Deaktivierte Win-Hotkeys | Registry `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`, Wert `DisabledHotkeys` (nur vorhanden, wenn gesetzt; Buchstaben-Liste) | deaktivierte aus der Windows-Liste oben herausnehmen |
+| Verknüpfungs-Hotkeys | `.lnk`-Dateien auf dem Desktop und im Startmenü (Benutzer + Alle Benutzer) per `IShellLink::GetHotkey` lesen | „Used by shortcut *Name.lnk*“ |
+
+- [ ] **Nicht überschreibbar → blockieren:** Strg+Alt+Entf, Win+L (Windows lässt das nicht zu)
+- [ ] Alles andere → **Warnung**, Speichern bleibt möglich
+- [ ] Grenzen in der UI ehrlich nennen: Programme mit eigenem Tastatur-Hook (manche Spiele, AutoHotkey) und Kürzel innerhalb einzelner Programme (z. B. Strg+S im Editor) lassen sich nicht erkennen
+- [ ] Prüfung schnell halten: `.lnk`-Scan beim Start im Hintergrund, Ergebnis zwischenspeichern
+- [ ] Tests: eigener Konflikt, Test-App registriert einen Hotkey → erkannt, `.lnk` mit Hotkey in `C:\kf-test\` bzw. im Startmenü → erkannt, `DisabledHotkeys` gesetzt → Win-Kürzel gilt als frei
+
+**Fertig wenn:** Mausbewegung in der VM gemessen (Zwischenpositionen, Dauer), alle fünf Hotkey-Quellen mit je einem Test erkannt, Tests grün.
 
 ### Etappe 12 – Auto-Update mit Rollback · **M**
 
